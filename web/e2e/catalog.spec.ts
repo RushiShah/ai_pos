@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+﻿import { expect, test } from "@playwright/test";
 import { checkPage, clearLimits, emailedLink, PASSWORD, signIn, signUp, unique } from "./helpers";
 
 test.beforeEach(clearLimits);
@@ -85,7 +85,7 @@ test("tax, product, price list, stock and import", async ({ page }) => {
 test("a branch manager is not offered catalog changes they cannot save", async ({ page, browser }) => {
   await signUp(page);
   const email = unique("manager");
-  await page.getByRole("link", { name: "Users" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Users" }).click();
   await page.getByRole("button", { name: "Invite user" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("Mara");
@@ -106,3 +106,4 @@ test("a branch manager is not offered catalog changes they cannot save", async (
   await other.getByRole("link", { name: "Price lists" }).click();
   await expect(other.getByRole("button", { name: "Add price list" })).toHaveCount(0);
 });
+
