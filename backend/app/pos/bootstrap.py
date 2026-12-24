@@ -51,7 +51,7 @@ def build(db: Session, till: Till) -> dict:
         return settings.get(db, key, branch_id=branch.id)
 
     return jsonable_encoder({
-        "tenant": {"name": tenant.name, "currency": tenant.currency, "locale": tenant.locale,
+        "tenant": {"name": tenant.name, "currency": tenant.currency, "locale": tenant.locale, "timezone": tenant.timezone,
                    "minor_units": minor_units(tenant.currency), "branding": tenant.branding},
         "branch": {"id": branch.id, "name": branch.name, "code": branch.code, "address": branch.address},
         "register": {"id": register.id, "name": register.name, "code": register.code},

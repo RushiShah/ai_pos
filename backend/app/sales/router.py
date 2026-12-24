@@ -17,6 +17,7 @@ from app.sales import ingest
 from app.sales.models import Sale, SaleNote
 from app.sales.schemas import SaleIn
 from app.tenants.models import Tenant
+from app.users.models import User
 
 router = APIRouter(tags=["sales"])
 
@@ -40,8 +41,9 @@ def submit(data: SaleIn, till: devices.Till = Depends(devices.identify)):
     return result
 
 
-def _summary(s: Sale) -> dict:
-    return {"id": s.id, "number": s.number, "sold_at": s.sold_at, "total": str(s.total), "currency": s.currency,
+def _summary(db, s: Sale) -> dict:
+    return {"cashier": db.get(User, s.cashier_id).name,
+            "id": s.id, "number": s.number, "sold_at": s.sold_at, "total": str(s.total), "currency": s.currency,
             "branch_id": s.branch_id, "cashier_id": s.cashier_id, "flags": s.flags}
 
 
@@ -65,7 +67,7 @@ def sales(ctx: CurrentCtx, db: Db, flagged: bool = False):
         conflicted = exists().where(SaleNote.sale_id == Sale.id, SaleNote.kind == "conflict")
         resolved = exists().where(SaleNote.sale_id == Sale.id, SaleNote.kind == "resolved")
         query = query.where((func.cardinality(Sale.flags) > 0) | conflicted, ~resolved)
-    return [_summary(s) for s in db.scalars(query.order_by(Sale.sold_at.desc()).limit(500))]
+    return [_summary(db, s) for s in db.scalars(query.order_by(Sale.sold_at.desc()).limit(500))]
 
 
 @router.get("/sales/{id}")
@@ -73,7 +75,7 @@ def one(id: UUID, ctx: CurrentCtx, db: Db):
     sale = _get(db, ctx, id)
     notes = db.scalars(select(SaleNote).where(SaleNote.sale_id == id)).all()
     data = sale.payload
-    return {**_summary(sale), "lines": data["lines"], "totals": data["totals"], "tendered": data["tendered"],
+    return {**_summary(db, sale), "lines": data["lines"], "totals": data["totals"], "tendered": data["tendered"],
             "customer": data["customer"], "note": data["note"],
             "conflicts": sum(n.kind == "conflict" for n in notes),
             "resolutions": [n.detail["note"] for n in notes if n.kind == "resolved"]}

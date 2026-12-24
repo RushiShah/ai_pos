@@ -127,3 +127,18 @@ def test_receipts_are_sent_simulated_and_reprints_audited(signup, app, client):
     assert owner.post(f"{API}/sales/{body['id']}/reprint").status_code == 200
     actions = [e["action"] for e in owner.get(f"{API}/audit?entity_type=sale").json()["items"]]
     assert actions[:2] == ["sale.reprint", "sale.send_receipt"]
+
+
+def test_tax_rates_change_at_the_business_local_midnight(signup, app):
+    owner = signup()  # Africa/Nairobi, three hours ahead of UTC
+    vat = lambda rate: [{"name": "VAT", "rate": rate}]
+    category = owner.post(f"{API}/tax-categories", json={"name": "Std", "effective_from": "2020-01-01",
+                                                         "components": vat("10")}).json()["id"]
+    r = owner.post(f"{API}/tax-categories/{category}/rates",
+                   json={"effective_from": "2021-01-01", "components": vat("16")})
+    assert r.status_code == 201, r.text
+    item = product(owner, tax_category_id=category)
+    till = enrol(owner, app)
+    body = sale(till, owner, item, components=[{"name": "VAT", "rate": "16"}])
+    body["sold_at"] = "2020-12-31T22:00:00Z"
+    assert submit(till, body).json()["flags"] == []

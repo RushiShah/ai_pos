@@ -3,6 +3,7 @@ import hashlib
 import json
 from datetime import timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -72,10 +73,10 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id) -> 
             db, ctx, "sales.approve", scope):
         flags.add("discount_not_permitted")
 
-    day = data.sold_at.date()
+    day = data.sold_at.astimezone(ZoneInfo(tenant.timezone)).date()  # the business's own calendar
     for line in data.lines:
         product = products[line.product_id]
-        if product.archived_at and product.archived_at <= data.sold_at + timedelta(days=1):
+        if product.archived_at:
             flags.add("product_archived")
         if line.unit_price != pricing.price_for(db, product, branch_id=branch_id, quantity=line.quantity,
                                                 at=data.sold_at):
