@@ -44,6 +44,8 @@ def put(db: Session, ctx: Ctx, key: str, value, scope_type: str, scope_id: UUID 
         value = definition.adapter.validate_python(value, strict=True)
     except ValidationError as e:
         raise AppError(422, "validation_error", "Invalid value", {"problems": [x["msg"] for x in e.errors()]})
+    if definition.check:
+        definition.check(db, ctx, value)
     row = db.scalar(select(SettingValue).where(
         SettingValue.key == key, SettingValue.scope_type == scope_type,
         SettingValue.scope_id.is_not_distinct_from(scope_id)))

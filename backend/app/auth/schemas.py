@@ -40,6 +40,7 @@ class Signup(BaseModel):
 class Login(BaseModel):
     email: Email
     password: Annotated[str, Field(max_length=200)]
+    totp: Annotated[str, Field(max_length=10)] | None = None
 
 
 class UserOut(BaseModel):

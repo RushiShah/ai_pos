@@ -20,7 +20,7 @@ def client_ip(request: Request) -> str | None:
 
 def current_session(request: Request):
     token = request.cookies.get(COOKIE)
-    row = service.resolve(token) if token else None
+    row = service.resolve(token, client_ip(request), request.url.path) if token else None
     if row is None:
         raise AppError(401, "not_signed_in", "Please sign in")
     if request.method not in SAFE_METHODS and not secrets.compare_digest(

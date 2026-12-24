@@ -2,7 +2,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime
+from sqlalchemy import BigInteger, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.model import Base, IdMixin, now
@@ -16,6 +16,9 @@ class Identity(Base):
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str | None]
     pin_hash: Mapped[str | None]
+    mfa_secret: Mapped[str | None]
+    mfa_enabled: Mapped[bool] = mapped_column(default=False)
+    mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class SessionRow(IdMixin, Base):

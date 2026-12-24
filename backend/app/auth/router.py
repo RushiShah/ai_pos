@@ -1,6 +1,9 @@
-from fastapi import APIRouter, Depends, Request, Response
+from uuid import UUID
 
-from app.auth import recovery, schemas, service
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, Field
+
+from app.auth import recovery, schemas, security, service, sso
 from app.auth.deps import COOKIE, CurrentCtx, Db, client_ip, current_session
 from app.core.config import settings
 from app.tenants.models import Tenant
@@ -58,3 +61,58 @@ def forgot_password(data: schemas.EmailOnly, request: Request):
 @router.post("/reset-password", status_code=204)
 def reset_password(data: schemas.NewPassword, request: Request):
     recovery.set_password(data.token, data.password, "reset", client_ip(request))
+
+
+@router.get("/sso/mock/start")
+def sso_start(email: str):
+    return {"url": sso.start(email), "simulated": True}
+
+
+@router.get("/sso/mock/callback")
+def sso_callback(code: str, request: Request, response: Response) -> schemas.Me:
+    return _signed_in(response, sso.callback(code, client_ip(request), request.headers.get("user-agent")))
+
+
+account = APIRouter(tags=["account security"])
+
+
+class Password(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class Code(BaseModel):
+    code: str = Field(max_length=10)
+
+
+class PasswordAndCode(Password, Code):
+    pass
+
+
+@account.post("/me/mfa/setup")
+def mfa_setup(data: Password, ctx: CurrentCtx, db: Db):
+    return security.mfa_setup(db, ctx, data.password, db.get(User, ctx.user_id).email)
+
+
+@account.post("/me/mfa/confirm", status_code=204)
+def mfa_confirm(data: Code, ctx: CurrentCtx, db: Db):
+    security.mfa_confirm(db, ctx, data.code)
+
+
+@account.post("/me/mfa/disable", status_code=204)
+def mfa_disable(data: PasswordAndCode, ctx: CurrentCtx, db: Db):
+    security.mfa_disable(db, ctx, data.password, data.code)
+
+
+@account.get("/me/sessions")
+def my_sessions(ctx: CurrentCtx, db: Db):
+    return security.sessions(db, ctx)
+
+
+@account.delete("/sessions/{session_id}", status_code=204)
+def revoke_session(session_id: UUID, ctx: CurrentCtx, db: Db):
+    security.revoke(db, ctx, session_id)
+
+
+@account.get("/security/events")
+def security_events(ctx: CurrentCtx, db: Db):
+    return security.events(db, ctx)

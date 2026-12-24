@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -11,6 +12,7 @@ class Definition:
     default: Any
     scopes: tuple[str, ...]
     permission: str
+    check: Callable | None = None
 
     @property
     def adapter(self) -> TypeAdapter:
@@ -20,5 +22,7 @@ class Definition:
 DEFINITIONS: dict[str, Definition] = {}
 
 
-def define(key: str, type, default, scopes: list[str], permission: str = "settings.edit") -> None:
-    DEFINITIONS[key] = Definition(key, type, default, tuple(scopes), permission)
+def define(key: str, type, default, scopes: list[str], permission: str = "settings.edit",
+           check: Callable | None = None) -> None:
+    """`check(db, ctx, value)` raises AppError for values that are well-typed but not allowed."""
+    DEFINITIONS[key] = Definition(key, type, default, tuple(scopes), permission, check)

@@ -17,6 +17,7 @@ from app.core.errors import AppError
 from app.core.ids import new_id
 from app.core.model import now
 from app.org.defaults import create_defaults
+from app.settings_ import service as settings
 from app.tenants.models import Tenant
 from app.users.models import User
 
@@ -72,46 +73,80 @@ def signup(data: schemas.Signup, ip, user_agent) -> tuple[str, str, User, Tenant
 
 
 def login(data: schemas.Login, ip, user_agent) -> tuple[str, str, User, Tenant]:
+    from app.auth import security  # security builds on this module
+
     key = f"login:{data.email}"
     ratelimit.hit(key, MAX_FAILURES, code="locked")
-    result = failure = None
+    result, error = None, AppError(401, "invalid_credentials", "Email or password is incorrect")
     with session_scope() as db:
         identity = db.scalar(select(Identity).where(Identity.email == data.email))
         ok = passwords.verify(identity.password_hash if identity else None, data.password)
-        user = tenant = None
-        if identity:
+        if ok:
             set_tenant(db, identity.tenant_id)
-            user = db.get(User, identity.user_id)
-            tenant = db.get(Tenant, identity.tenant_id)
-        if not ok:
-            failure = "bad_credentials"
-        elif user.status != "active":
-            failure = "inactive_user"
-        elif tenant.status != "active":
-            failure = "inactive_tenant"
-        else:
-            token, csrf = start_session(db, user.id, tenant.id, ip, user_agent)
-            result = token, csrf, user, tenant
-        db.add(LoginEvent(tenant_id=identity.tenant_id if identity else None,
-                          user_id=identity.user_id if identity else None, email=data.email,
-                          success=result is not None, reason=failure, ip=ip, user_agent=user_agent))
+            if identity.mfa_enabled and not security.use_totp(db, identity, data.totp):
+                error = AppError(401, "mfa_required", "Enter the code from your authenticator app")
+            else:
+                try:
+                    result = open_session(db, identity, ip, user_agent)
+                except AppError as e:
+                    error = e
+        if result is None:
+            db.add(LoginEvent(tenant_id=identity.tenant_id if identity else None,
+                              user_id=identity.user_id if identity else None, email=data.email, success=False,
+                              reason=error.code if ok else "bad_credentials", ip=ip, user_agent=user_agent))
     if result is None:
-        raise AppError(401, "invalid_credentials", "Email or password is incorrect")
+        raise error
     ratelimit.clear(key)
     return result
 
 
-def resolve(token: str) -> SessionRow | None:
+def open_session(db: Session, identity: Identity, ip, user_agent, reason: str | None = None):
+    """Start a session for a proven identity, if the user, business and network allow it."""
+    from app.auth import security
+
+    set_tenant(db, identity.tenant_id)
+    user = db.get(User, identity.user_id)
+    tenant = db.get(Tenant, identity.tenant_id)
+    if user.status != "active":
+        raise AppError(401, "invalid_credentials", "Email or password is incorrect")
+    if tenant.status != "active":
+        raise tenant_inactive()
+    if not security.ip_allowed(db, ip):
+        raise AppError(403, "ip_blocked", "Sign-in is not allowed from this network")
+    token, csrf = start_session(db, user.id, tenant.id, ip, user_agent)
+    db.add(LoginEvent(tenant_id=tenant.id, user_id=user.id, email=identity.email, success=True, reason=reason,
+                      ip=ip, user_agent=user_agent))
+    return token, csrf, user, tenant
+
+
+def tenant_inactive() -> AppError:
+    return AppError(403, "tenant_inactive", "This business account is not active")
+
+
+# what a user may still reach before setting up required two-step sign-in
+ENROLMENT_PATHS = ("/auth/me", "/auth/logout", "/me/mfa/")
+
+
+def resolve(token: str, ip: str | None, path: str) -> SessionRow | None:
     """Return the live session for a cookie token and mark it used."""
+    from app.auth import security
+
     with session_scope() as db:
         row = db.scalar(select(SessionRow).where(SessionRow.token_hash == digest(token)))
-        if row is None or row.revoked_at or now() - row.last_seen_at > timedelta(minutes=IDLE_MINUTES):
+        if row is None or row.revoked_at:
             return None
         set_tenant(db, row.tenant_id)
+        idle = timedelta(minutes=settings.get(db, "security.idle_minutes"))
         user = db.get(User, row.user_id)
-        tenant = db.get(Tenant, row.tenant_id)
-        if user is None or user.status != "active" or tenant.status != "active":
+        if user is None or user.status != "active" or now() - row.last_seen_at > idle:
             return None
+        if db.get(Tenant, row.tenant_id).status != "active":
+            raise tenant_inactive()
+        if not security.ip_allowed(db, ip):
+            raise AppError(403, "ip_blocked", "Access is not allowed from this network")
+        if (settings.get(db, "security.mfa_required") and not db.get(Identity, row.user_id).mfa_enabled
+                and not any(part in path for part in ENROLMENT_PATHS)):
+            raise AppError(403, "mfa_enrolment_required", "Set up two-step sign-in to continue")
         row.last_seen_at = now()
     return row
 
