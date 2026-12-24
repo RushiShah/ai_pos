@@ -84,7 +84,8 @@ def add_routes(res: Resource) -> None:
         scope = None
         if res.parent:
             field, level = res.parent
-            if not scopes.chain(db, level, values[field]):
+            parent = db.get(scopes.MODELS[level], values[field])
+            if parent is None or parent.archived_at:
                 raise not_found()
             scope = access.Scope(level, values[field])
         if not access.can(db, ctx, f"{res.permission}.create", scope):

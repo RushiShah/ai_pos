@@ -15,6 +15,7 @@ from app.auth.schemas import Name
 from app.core.errors import AppError
 from app.core.model import now
 from app.org.router import serialise
+from app.users import service as users
 
 router = APIRouter(tags=["approvals"])
 
@@ -80,6 +81,5 @@ def elevate(data: Elevation, ctx: CurrentCtx, db: Db):
 
 @router.get("/users/{user_id}/effective-access")
 def effective_access(user_id: UUID, ctx: CurrentCtx, db: Db):
-    if user_id != ctx.user_id and access.allowed_ids(db, ctx, "users.view", "branch") == set():
-        raise AppError(403, "forbidden", "You do not have permission to do this")
+    users.require_inspectable(db, ctx, user_id)
     return access.effective(db, user_id)

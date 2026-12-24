@@ -57,7 +57,7 @@ def _grant(spec: str) -> set[str]:
 _SITE = "branches:view warehouses:view registers:view devices:view"
 _TEMPLATES = {
     "Branch Manager": f"{_SITE} registers:create,edit devices:create,edit users:view,create,edit,administer roles:view "
-                      "approvals:* settings:view audit:view products:* sales:* payments:* shifts:* inventory:* "
+                      "approvals:* settings:view products:* sales:* payments:* shifts:* inventory:* "
                       "suppliers:view purchasing:view,create,approve customers:* employees:* expenses:* reports:*",
     "Store Manager": f"{_SITE} approvals:* products:view,create,edit sales:* payments:* shifts:* inventory:* "
                      "customers:* reports:view",
@@ -82,5 +82,5 @@ def template_permissions(name: str) -> set[str]:
     if name == "Head Office Admin":
         return everything - {"tenant.administer"}
     if name == "Auditor":
-        return {p for p in everything if p.endswith((".view", ".export"))}
+        return {p for p in everything if p.endswith((".view", ".export"))} - {"tenant.export"}
     return _grant(_TEMPLATES[name])

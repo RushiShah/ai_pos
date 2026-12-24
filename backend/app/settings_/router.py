@@ -26,10 +26,17 @@ class SettingIn(BaseModel):
 def list_settings(ctx: CurrentCtx, db: Db):
     if access.allowed_ids(db, ctx, "settings.view", "branch") == set():
         raise AppError(403, "forbidden", "You do not have permission to do this")
+    readable = [d for d in DEFINITIONS.values()
+                if d.permission != "security.administer" or access.can(db, ctx, "security.view")]
+    visible = {level: access.allowed_ids(db, ctx, "settings.view", level)
+               for level in ("legal_entity", "branch", "register")}
+    everywhere = visible["branch"] is None
+    keys = {d.key for d in readable}
     return {
         "definitions": [{"key": d.key, "default": d.default, "scopes": d.scopes,
-                         "schema": d.adapter.json_schema()} for d in DEFINITIONS.values()],
-        "values": [serialise(v) for v in db.scalars(select(SettingValue))],
+                         "schema": d.adapter.json_schema()} for d in readable],
+        "values": [serialise(v) for v in db.scalars(select(SettingValue))
+                   if v.key in keys and (everywhere or v.scope_id in visible.get(v.scope_type, set()))],
     }
 
 

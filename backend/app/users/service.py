@@ -28,6 +28,16 @@ def visible(db: Session, ctx: Ctx):
     return query.where(User.id.in_(select(RoleAssignment.user_id).where(RoleAssignment.scope_id.in_(ids))))
 
 
+def require_inspectable(db: Session, ctx: Ctx, user_id: UUID) -> None:
+    """Yourself, or a user you can see."""
+    if user_id == ctx.user_id:
+        return
+    if access.allowed_ids(db, ctx, "users.view", "branch") == set():
+        raise AppError(403, "forbidden", "You do not have permission to do this")
+    if db.scalar(visible(db, ctx).where(User.id == user_id)) is None:
+        raise not_found()
+
+
 def _manageable(db: Session, ctx: Ctx, user_id: UUID) -> User:
     """The user, if the caller administers every place that user has a role."""
     user = db.scalar(visible(db, ctx).where(User.id == user_id))

@@ -45,7 +45,7 @@ def decide(db: Session, ctx: Ctx, approval_id: UUID, approve: bool, approver_ema
         raise not_found()
     if approval.status != "pending" or approval.expires_at <= now():
         raise AppError(409, "approval_closed", "This request has expired or was already decided")
-    key = f"pin:{approver_email}"
+    key = f"pin:{ctx.tenant_id}:{approver_email}"
     ratelimit.hit(key, 5, code="locked")
     approver_id = auth.check_pin(db, ctx.tenant_id, approver_email, pin)
     if approver_id is None:

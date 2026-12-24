@@ -7,6 +7,7 @@ from app.access import catalog, schemas, service
 from app.access.models import Role, RoleAssignment
 from app.auth.deps import CurrentCtx, Db
 from app.core.errors import AppError
+from app.users import service as users
 
 router = APIRouter(tags=["access"])
 
@@ -44,7 +45,7 @@ def update_role(role_id: UUID, data: schemas.RoleIn, ctx: CurrentCtx, db: Db) ->
 
 @router.get("/users/{user_id}/assignments")
 def assignments(user_id: UUID, ctx: CurrentCtx, db: Db) -> list[schemas.AssignmentIn]:
-    _require_anywhere(db, ctx, "users.view")
+    users.require_inspectable(db, ctx, user_id)
     rows = db.scalars(select(RoleAssignment).where(RoleAssignment.user_id == user_id))
     return [schemas.AssignmentIn.model_validate(r, from_attributes=True) for r in rows]
 
