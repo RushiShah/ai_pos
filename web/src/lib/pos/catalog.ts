@@ -1,0 +1,56 @@
+/** What the till cached, and the same price and tax choice the server makes. */
+import { atLeast, compare, parse, type Component, type Options } from "./totals";
+
+export type Part = { product_id: string; quantity: string; group: string | null };
+export type Product = {
+  id: string; name: string; sku: string | null; price: string; type: string; category_id: string | null;
+  tax_category_id: string | null; parent_id: string | null; has_variants: boolean; barcodes: string[]; components: Part[];
+};
+export type Verifier = { salt: string; hash: string; iterations: number };
+export type Staff = { id: string; name: string; can_discount: boolean; verifier: Verifier };
+export type TillData = {
+  tenant: { name: string; currency: string; locale: string; timezone: string; minor_units: number; branding: any };
+  branch: { id: string; name: string; code: string; address: string | null };
+  register: { id: string; name: string; code: string };
+  device: { id: string; number: number };
+  products: Product[];
+  categories: { id: string; name: string }[];
+  price_lists: {
+    id: string; branch_id: string | null; starts_at: string | null; ends_at: string | null;
+    prices: { product_id: string; price: string; min_quantity: string }[];
+  }[];
+  tax_categories: { id: string; name: string; rates: { effective_from: string; components: Component[] }[] }[];
+  tax_options: Omit<Options, "minor_units">;
+  staff: Staff[];
+  limits: { offline_max_hours: number; offline_max_sales: number };
+};
+
+/** Branch beats general; then the latest start, the newest list and the biggest quantity break. */
+export function priceFor(data: TillData, product: Product, quantity: string, at: Date): string {
+  let best: { rank: [number, number, string]; min: string; price: string } | undefined;
+  for (const list of data.price_lists) {
+    const started = list.starts_at ? Date.parse(list.starts_at) : 0;
+    if (started > at.getTime() || (list.ends_at && Date.parse(list.ends_at) <= at.getTime())) continue;
+    for (const entry of list.prices) {
+      if (entry.product_id !== product.id || !atLeast(quantity, entry.min_quantity)) continue;
+      const rank: [number, number, string] = [list.branch_id ? 1 : 0, started, list.id];
+      const better = !best || rank[0] - best.rank[0] || rank[1] - best.rank[1] || rank[2].localeCompare(best.rank[2]) ||
+        compare(parse(entry.min_quantity), parse(best.min));
+      if (better === true || (typeof better === "number" && better > 0)) {
+        best = { rank, min: entry.min_quantity, price: entry.price };
+      }
+    }
+  }
+  return best?.price ?? product.price;
+}
+
+/** The tax components in force on the business's local date. */
+export function componentsFor(data: TillData, categoryId: string | null, at: Date): Component[] {
+  const category = data.tax_categories.find((c) => c.id === categoryId);
+  if (!category) return [];
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: data.tenant.timezone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(at);
+  return category.rates.filter((r) => r.effective_from <= day)
+    .sort((a, b) => a.effective_from.localeCompare(b.effective_from)).at(-1)?.components ?? [];
+}

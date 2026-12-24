@@ -36,5 +36,10 @@
   "expect":{"net":"0.50","taxes":{"T":"0.05"},"total":"0.55","payable":"0.55"}},
  {"name":"cash rounding","options":{"inclusive":true,"minor_units":2,"cash_step":"0.05"},
   "lines":[{"quantity":"1","unit_price":"9.98","components":[]}],
-  "expect":{"net":"9.98","taxes":{},"total":"9.98","payable":"10.00","rounding":"0.02"}}
+  "expect":{"net":"9.98","taxes":{},"total":"9.98","payable":"10.00","rounding":"0.02"}},
+ {"name":"an exact tie after dividing inclusive prices","options":{"inclusive":true,"minor_units":0,"rounding":"half_even","level":"total","cash_step":"1","order_discount":"0.07"},
+  "lines":[{"quantity":"3","unit_price":"26531","components":[{"name":"V","rate":"20"}]},
+           {"quantity":"2","unit_price":"73958","components":[{"name":"V","rate":"50"}]},
+           {"quantity":"1","unit_price":"85114","components":[{"name":"V","rate":"20"}]}],
+  "expect":{"net":"235867","taxes":{"V":"76756"},"total":"312623","payable":"312623"}}
 ]

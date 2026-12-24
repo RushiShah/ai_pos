@@ -1,9 +1,11 @@
 """Totals and tax for a basket. Pure; the till repeats it, checked by shared/tax-examples.json."""
 from dataclasses import dataclass
-from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from fractions import Fraction
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
 MODES = {"half_up": ROUND_HALF_UP, "half_even": ROUND_HALF_EVEN}
 ZERO = Decimal(0)
+ROUND_DOWN = "down"
 
 
 @dataclass(frozen=True)
@@ -23,11 +25,22 @@ class Totals:
     payable: Decimal
 
 
-def _fractions(components) -> list[tuple[str, Decimal]]:
+def _round(value: Fraction, unit: Decimal, mode: str) -> Decimal:
+    """Round an exact fraction to a multiple of unit. Dividing in Decimal first would lose exact ties."""
+    scaled = value / Fraction(unit)
+    down, rest = divmod(scaled.numerator, scaled.denominator)
+    twice = 2 * rest
+    if mode != ROUND_DOWN and (twice > scaled.denominator or
+                               (twice == scaled.denominator and (mode == ROUND_HALF_UP or down % 2))):
+        down += 1
+    return down * unit
+
+
+def _fractions(components) -> list[tuple[str, Fraction]]:
     """Each tax as a fraction of the untaxed amount; a compound tax also taxes those before it."""
-    out, before = [], ZERO
+    out, before = [], Fraction(0)
     for c in components:
-        fraction = Decimal(c["rate"]) / 100
+        fraction = Fraction(Decimal(c["rate"])) / 100
         if c.get("compound"):
             fraction *= 1 + before
         before += fraction
@@ -40,9 +53,9 @@ def _share(amount: Decimal, weights: list[Decimal], unit: Decimal) -> list[Decim
     total = sum(weights)
     if not total:
         return [ZERO for _ in weights]
-    exact = [amount * w / total for w in weights]
-    parts = [e.quantize(unit, ROUND_DOWN) for e in exact]
-    by_remainder = sorted(range(len(parts)), key=lambda i: (parts[i] - exact[i], i))
+    exact = [Fraction(amount) * Fraction(w) / Fraction(total) for w in weights]
+    parts = [_round(e, unit, ROUND_DOWN) for e in exact]
+    by_remainder = sorted(range(len(parts)), key=lambda i: (Fraction(parts[i]) - exact[i], i))
     for i in by_remainder[: int((amount - sum(parts)) / unit)]:
         parts[i] += unit
     return parts
@@ -53,8 +66,8 @@ def calculate(lines, *, inclusive: bool, rounding: str, level: str, minor_units:
     unit = Decimal(1).scaleb(-minor_units)
     mode = MODES[rounding]
 
-    def money(value: Decimal) -> Decimal:
-        return value.quantize(unit, mode)
+    def money(value: Decimal | Fraction) -> Decimal:
+        return _round(Fraction(value), unit, mode)
 
     amounts = []
     for line in lines:
@@ -70,10 +83,10 @@ def calculate(lines, *, inclusive: bool, rounding: str, level: str, minor_units:
     out, exact_taxes = [], {}
     for line, amount in zip(lines, amounts):
         fractions = _fractions(line["components"])
-        base = amount / (1 + sum((f for _, f in fractions), ZERO)) if inclusive else amount
+        base = Fraction(amount) / (1 + sum((f for _, f in fractions), Fraction(0))) if inclusive else Fraction(amount)
         taxes = {}
         for name, fraction in fractions:
-            exact_taxes[name] = exact_taxes.get(name, ZERO) + base * fraction
+            exact_taxes[name] = exact_taxes.get(name, Fraction(0)) + base * fraction
             taxes[name] = taxes.get(name, ZERO) + money(base * fraction)
         tax = sum(taxes.values(), ZERO)
         net, gross = (amount - tax, amount) if inclusive else (amount, amount + tax)
@@ -86,5 +99,5 @@ def calculate(lines, *, inclusive: bool, rounding: str, level: str, minor_units:
     subtotal = money(sum(amounts, ZERO))
     tax_total = sum(taxes.values(), ZERO)
     net, total = (subtotal - tax_total, subtotal) if inclusive else (subtotal, subtotal + tax_total)
-    payable = money((total / cash_step).quantize(Decimal(1), mode) * cash_step) if cash_step else total
+    payable = money(_round(Fraction(total) / Fraction(cash_step), Decimal(1), mode) * cash_step) if cash_step else total
     return Totals(out, net, taxes, total, payable - total, payable)
