@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkPage, clearLimits, signUp } from "./helpers";
+import { checkPage, clearLimits, emailedLink, PASSWORD, signIn, signUp, unique } from "./helpers";
 
 test.beforeEach(clearLimits);
 
@@ -80,4 +80,29 @@ test("tax, product, price list, stock and import", async ({ page }) => {
   });
   await dialog.getByRole("button", { name: "Import products" }).click();
   await expect(page.getByRole("cell", { name: "Bread", exact: true })).toBeVisible();
+});
+
+test("a branch manager is not offered catalog changes they cannot save", async ({ page, browser }) => {
+  await signUp(page);
+  const email = unique("manager");
+  await page.getByRole("link", { name: "Users" }).click();
+  await page.getByRole("button", { name: "Invite user" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Mara");
+  await dialog.getByLabel("Email").fill(email);
+  await dialog.getByLabel("Role").selectOption({ label: "Branch Manager" });
+  await dialog.getByLabel("Where").selectOption({ label: "Branch: Main branch" });
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await expect(page.getByRole("cell", { name: email, exact: true })).toBeVisible();
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(await emailedLink(other, email));
+  await other.getByLabel("New password").fill(PASSWORD);
+  await other.getByRole("button", { name: "Save" }).click();
+  await signIn(other, email);
+  await other.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(other.getByRole("button", { name: "Find" })).toBeVisible();
+  await expect(other.getByRole("button", { name: "Add product" })).toHaveCount(0);
+  await other.getByRole("link", { name: "Price lists" }).click();
+  await expect(other.getByRole("button", { name: "Add price list" })).toHaveCount(0);
 });

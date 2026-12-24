@@ -12,6 +12,8 @@ type Session = {
   tenant: any;
   /** true if the user holds the permission anywhere; the server enforces the scope */
   can: (permission: string) => boolean;
+  /** true only if held for the whole business, which business-wide changes need */
+  canEverywhere: (permission: string) => boolean;
   refresh: () => Promise<void>;
 };
 const SessionContext = createContext<Session | null>(null);
@@ -46,16 +48,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       setCsrf(me.csrf_token);
       let tenant = me.tenant;
       let permissions = new Set<string>();
+      let businessWide = new Set<string>();
       try {
         tenant = await api("/tenant");
         const access = await api(`/users/${me.user.id}/effective-access`);
         permissions = new Set(access.map((a: any) => a.permission));
+        businessWide = new Set(access.filter((a: any) => a.scope_type === "tenant").map((a: any) => a.permission));
       } catch (e) {
         if (!(e instanceof ApiError && e.code === "mfa_enrolment_required")) throw e;
         router.replace("/account/security");
       }
       applyTheme(tenant.branding?.theme ?? "fresh", tenant.branding?.accent);
-      setSession({ user: me.user, tenant, can: (p) => permissions.has(p), refresh: load });
+      setSession({ user: me.user, tenant, can: (p) => permissions.has(p),
+        canEverywhere: (p) => businessWide.has(p), refresh: load });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) router.replace("/login");
       else setFailed(e instanceof Error ? e.message : String(e));

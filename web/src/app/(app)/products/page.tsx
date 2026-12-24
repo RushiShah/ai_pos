@@ -78,7 +78,7 @@ function Lists() {
 }
 
 export default function Products() {
-  const { can, tenant } = useSession();
+  const { can, canEverywhere, tenant } = useSession();
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
   const products = useData<any[]>(`/products?search=${encodeURIComponent(search)}&archived=${archived}`);
@@ -101,9 +101,9 @@ export default function Products() {
         <h1>{t("nav.products")}</h1>
         <span className="row">
           {can("products.export") && <button type="button" className="secondary" onClick={exportCsv}>Export</button>}
-          {can("products.create") && can("products.edit") &&
+          {canEverywhere("products.create") && canEverywhere("products.edit") &&
             <button type="button" className="secondary" onClick={() => setImporting(true)}>Import</button>}
-          {can("products.create") && <button type="button" onClick={() => setEditing({})}>Add product</button>}
+          {canEverywhere("products.create") && <button type="button" onClick={() => setEditing({})}>Add product</button>}
         </span>
       </div>
       <form className="row end" onSubmit={action.submit(async (v) => setSearch(v.search))}>
@@ -126,11 +126,11 @@ export default function Products() {
           { key: "price", header: "Price", render: (p) => money(p.price, tenant.currency) },
           { key: "actions", header: t("common.actions"), render: (p) => (
             <span className="row">
-              {can("products.edit") && !p.archived && <button type="button" className="secondary"
+              {canEverywhere("products.edit") && !p.archived && <button type="button" className="secondary"
                 aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>{t("common.edit")}</button>}
               <button type="button" className="secondary" aria-label={`History of ${p.name}`}
                 onClick={() => setHistory(p)}>History</button>
-              {can("products.edit") && <button type="button" className="secondary"
+              {canEverywhere("products.edit") && <button type="button" className="secondary"
                 aria-label={`${p.archived ? "Restore" : "Archive"} ${p.name}`}
                 onClick={() => action.run(async () => {
                   await api(`/products/${p.id}/${p.archived ? "restore" : "archive"}`, { method: "POST" });
@@ -140,7 +140,7 @@ export default function Products() {
           ) },
         ]} />
       </section>
-      {can("products.create") && <Lists />}
+      {canEverywhere("products.create") && <Lists />}
       {editing && <ProductDialog product={editing} products={all.data ?? []} onClose={() => setEditing(undefined)}
         onSaved={reload} />}
       {history && <History product={history} onClose={() => setHistory(undefined)} />}

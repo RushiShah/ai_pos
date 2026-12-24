@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useState } from "react";
 import { useSession } from "@/components/ui/AppShell";
 import { DataTable } from "@/components/ui/DataTable";
@@ -11,7 +11,7 @@ import { useData } from "@/lib/use";
 import { productLabel } from "../products/ProductDialog";
 
 export default function Prices() {
-  const { can } = useSession();
+  const { can, canEverywhere } = useSession();
   const lists = useData<any[]>("/price-lists");
   const products = useData<any[]>("/products?limit=1000");
   const branches = useData<any[]>(can("branches.view") ? "/branches" : null);
@@ -23,7 +23,7 @@ export default function Prices() {
     <>
       <div className="row spread">
         <h1>{t("nav.prices")}</h1>
-        {can("products.edit") && <button type="button" onClick={() => setAdding(true)}>Add price list</button>}
+        {canEverywhere("products.edit") && <button type="button" onClick={() => setAdding(true)}>Add price list</button>}
       </div>
       <p>A customer group price beats a branch price, which beats a general one. Otherwise the product price applies.</p>
       <section className="card">
@@ -34,7 +34,7 @@ export default function Prices() {
           { key: "starts_at", header: "From", render: (l) => when(l.starts_at) },
           { key: "ends_at", header: "Until", render: (l) => (l.ends_at ? when(l.ends_at) : "No end") },
           { key: "prices", header: "Prices", render: (l) => `${l.prices.length} price${l.prices.length === 1 ? "" : "s"}` },
-          ...(can("products.edit") ? [{ key: "actions", header: t("common.actions"), render: (l: any) => (
+          ...(canEverywhere("products.edit") ? [{ key: "actions", header: t("common.actions"), render: (l: any) => (
             <button type="button" className="secondary" aria-label={`Set prices for ${l.name}`}
               onClick={() => setPricing(l)}>Set prices</button>
           ) }] : []),
