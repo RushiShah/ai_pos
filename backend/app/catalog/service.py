@@ -101,6 +101,8 @@ def _check_references(db: Session, data: schemas.ProductIn, product_id: UUID | N
         child = get(db, part.product_id)
         if child.id == product_id or child.type in schemas.BUNDLES:
             raise _invalid("A bundle cannot contain itself or another bundle")
+        if db.scalar(select(Product.id).where(Product.parent_id == child.id).limit(1)):
+            raise _invalid(f"{child.name} has variants. Put one of the variants in the bundle.")
 
 
 def _check_unique(db: Session, data: schemas.ProductIn, product_id: UUID | None) -> None:

@@ -5,7 +5,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
-from app.catalog.models import Product
+from app.catalog.models import BundleComponent, Product
 from app.catalog.schemas import BUNDLES
 from app.core.errors import AppError, not_found
 from app.org.models import Warehouse
@@ -53,3 +53,24 @@ def record(db: Session, tenant_id: UUID, actor_id: UUID, product_id: UUID, wareh
                  entity_id=row.id, after={"product_id": product_id, "warehouse_id": warehouse_id,
                                           "quantity": str(signed), "reason": reason})
     return row
+
+
+def available(db: Session, product: Product, warehouse_id: UUID) -> Decimal | None:
+    """How many could be sold from a warehouse; None when nothing limits it.
+
+    A bundle is limited by every fixed component and by each choice group taken together.
+    """
+    if product.type not in BUNDLES:
+        return on_hand(db, product.id, warehouse_id) if product.track_stock else None
+    limits, groups = [], {}
+    for part in db.scalars(select(BundleComponent).where(BundleComponent.bundle_id == product.id)):
+        stock = available(db, db.get(Product, part.product_id), warehouse_id)
+        sets = None if stock is None else max(stock // part.quantity, Decimal(0))
+        if part.group_name:
+            groups.setdefault(part.group_name, []).append(sets)
+        elif sets is not None:
+            limits.append(sets)
+    for choices in groups.values():
+        if None not in choices:
+            limits.append(sum(choices))
+    return min(limits) if limits else None

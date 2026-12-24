@@ -85,6 +85,7 @@ dialog::backdrop { background: rgb(32 41 35 / 45%); }
 dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: var(--gap); }
 dialog.drawer { margin-inline: auto 0; height: 100vh; max-height: 100vh; border-radius: 0; }
 fieldset { border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.thumb { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; }
 .check { display: flex; gap: 6px; align-items: center; }
 code { overflow-wrap: anywhere; }
 

@@ -118,10 +118,10 @@ def set_prices(id: UUID, prices: list[Price], ctx: CurrentCtx, db: Db):
     db.execute(delete(PriceEntry).where(PriceEntry.list_id == id))
     db.add_all(PriceEntry(tenant_id=ctx.tenant_id, list_id=id, **p.model_dump()) for p in prices)
     for product_id in old.keys() | new.keys():
-        if old.get(product_id) != new.get(product_id) and product_id in new:
-            lowest = min(new[product_id])[1]
+        if old.get(product_id) != new.get(product_id):
+            lowest = f"{min(new[product_id])[1]:.4f}" if product_id in new else None
             service.record(db, ctx, "price_list", product_id,
-                           after={"price_list": price_list.name, "price": f"{lowest:.4f}"})
+                           after={"price_list": price_list.name, "price": lowest})
     service.record(db, ctx, "set_prices", id, after={"count": len(prices)}, entity="price_list")
     return {"ok": True}
 

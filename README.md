@@ -2,7 +2,7 @@
 
 Requirements: [requirements.md](requirements.md). Design: [docs/superpowers/specs](docs/superpowers/specs).
 
-**Built so far: sub-project 1 of 9, the foundation.** There is no checkout, catalog or stock yet.
+**Built so far: the foundation (piece 1 of 9) and stage 1 of piece 2: catalog, prices, taxes and stock.** There is no checkout yet.
 
 ## Run it (Windows PowerShell)
 
@@ -59,3 +59,4 @@ On Windows, run web commands from a path with an upper-case drive letter (`D:\..
 .venv\Scripts\python -m app.tenants.cli suspend <tenant-id>
 .venv\Scripts\python -m app.tenants.cli resume <tenant-id>
 ```
+

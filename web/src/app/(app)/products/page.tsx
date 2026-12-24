@@ -116,7 +116,11 @@ export default function Products() {
       {action.error && <Problem text={action.error} />}
       <section className="card">
         <DataTable caption={t("nav.products")} rows={products.data} error={products.error} columns={[
-          { key: "name", header: t("common.name") },
+          { key: "name", header: t("common.name"), render: (p) => (
+            <span className="row">
+              {p.has_image && <img className="thumb" src={`/api/v1/products/${p.id}/image`} alt="" />}{p.name}
+            </span>
+          ) },
           { key: "sku", header: "SKU" },
           { key: "type", header: "Type", render: (p) => <Badge>{p.has_variants ? "has variants" : p.type}</Badge> },
           { key: "price", header: "Price", render: (p) => money(p.price, tenant.currency) },

@@ -70,3 +70,19 @@ def movements(ctx: CurrentCtx, db: Db, warehouse_id: UUID | None = None, product
     return [{"id": m.id, "at": m.created_at, "product_id": m.product_id, "name": name,
              "warehouse_id": m.warehouse_id, "kind": m.kind, "quantity": f"{m.quantity:.3f}", "reason": m.reason,
              "actor_id": m.actor_id} for m, name in db.execute(query)]
+
+
+def _number(value: Decimal) -> str:
+    text = f"{value:.3f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+@router.get("/stock/availability")
+def availability(product_id: UUID, warehouse_id: UUID, ctx: CurrentCtx, db: Db):
+    if not access.can(db, ctx, "inventory.view", access.Scope("warehouse", warehouse_id)):
+        raise AppError(403, "forbidden", "You do not have permission to do this")
+    product = db.get(Product, product_id)
+    if product is None:
+        raise not_found()
+    found = service.available(db, product, warehouse_id)
+    return {"available": None if found is None else _number(found)}
