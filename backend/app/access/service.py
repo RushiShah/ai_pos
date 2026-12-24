@@ -151,3 +151,27 @@ def set_assignments(db: Session, ctx: Ctx, user_id: UUID, wanted: list) -> None:
     audit.record(db, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, action="user.assignments",
                  entity_type="user", entity_id=user_id, before={"assignments": describe(before)},
                  after={"assignments": describe(after)}, ip=ctx.ip)
+
+
+def add_assignment(db: Session, ctx: Ctx, user_id: UUID, role_id: UUID, scope_type: str,
+                   scope_id: UUID | None, expires_at: datetime) -> None:
+    """Add one time-limited assignment, with the same checks as set_assignments."""
+    role = db.get(Role, role_id)
+    if role is None or db.get(User, user_id) is None:
+        raise not_found()
+    scope = None
+    if scope_type != "tenant":
+        if not scopes.chain(db, scope_type, scope_id):
+            raise not_found()
+        scope = Scope(scope_type, scope_id)
+    require(db, ctx, "users.administer", scope)
+    _require_grantable(db, ctx, permissions_of(role), scope)
+    assign(db, ctx.tenant_id, user_id, role_id, scope_type, scope_id, expires_at)
+
+
+def effective(db: Session, user_id: UUID) -> list[dict]:
+    return sorted((
+        {"permission": p, "scope_type": a.scope_type, "scope_id": a.scope_id, "via_role": r.name,
+         "expires_at": a.expires_at}
+        for a, r in grants(db, user_id) for p in permissions_of(r)
+    ), key=lambda row: (row["permission"], row["scope_type"], row["via_role"]))

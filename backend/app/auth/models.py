@@ -15,6 +15,7 @@ class Identity(Base):
     tenant_id: Mapped[UUID]
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str | None]
+    pin_hash: Mapped[str | None]
 
 
 class SessionRow(IdMixin, Base):

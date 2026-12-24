@@ -2,6 +2,7 @@ from fastapi import APIRouter, FastAPI
 from sqlalchemy import text
 
 from app.access import router as access
+from app.approvals import router as approvals
 from app.auth import router as auth
 from app.core import errors
 from app.core.config import settings
@@ -29,6 +30,6 @@ def create_app() -> FastAPI:
         return {"status": "ok", "database": "ok"}
 
     app.include_router(health, prefix=API)
-    for module in (auth, access, org, tenants, users, dev):
+    for module in (auth, access, org, tenants, users, approvals, dev):
         app.include_router(module.router, prefix=API)
     return app

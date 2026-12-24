@@ -121,3 +121,28 @@ def revoke_sessions(db: Session, *, user_id: UUID, session_id: UUID | None = Non
     if session_id:
         query = query.where(SessionRow.id == session_id)
     return db.execute(query.values(revoked_at=now())).rowcount
+
+
+def confirm_password(db: Session, user_id: UUID, password: str) -> Identity:
+    """Re-check the password before a sensitive change."""
+    ratelimit.hit(f"confirm:{user_id}", MAX_FAILURES, code="locked")
+    identity = db.get(Identity, user_id)
+    if not passwords.verify(identity.password_hash, password):
+        raise AppError(403, "wrong_password", "Password is incorrect")
+    ratelimit.clear(f"confirm:{user_id}")
+    return identity
+
+
+def set_pin(db: Session, ctx, pin: str, password: str) -> None:
+    confirm_password(db, ctx.user_id, password).pin_hash = passwords.hash_password(pin)
+    audit.record(db, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, action="user.set_pin",
+                 entity_type="user", entity_id=ctx.user_id, ip=ctx.ip)
+
+
+def check_pin(db: Session, tenant_id: UUID, email: str, pin: str) -> UUID | None:
+    """The active user of this tenant who owns the email and PIN."""
+    identity = db.scalar(select(Identity).where(Identity.email == email, Identity.tenant_id == tenant_id))
+    ok = passwords.verify(identity.pin_hash if identity else None, pin)
+    if not ok or db.get(User, identity.user_id).status != "active":
+        return None
+    return identity.user_id
