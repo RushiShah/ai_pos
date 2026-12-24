@@ -79,6 +79,15 @@ Each sub-project gets its own design, plan, build and review.
 - The server is authoritative for catalog, price, tax configuration and permissions.
 - A completed offline sale keeps its price and tax snapshot and is never rejected silently. Problems (for example stock going negative) are flagged for reconciliation.
 
+## Any country, any currency
+
+Client decision (2026-12-24): the product is universal and has no launch country.
+
+- Each tenant chooses country, currency, locale, time zone and language. No default is assumed in code.
+- Currencies follow ISO 4217, including 0, 2 and 3 decimal places.
+- Taxes are tenant data: named components, rates, inclusive or exclusive, compound, rounding rule and effective dates. A business in any country can configure its own.
+- Country packs are optional presets and government-system adapters. They are not needed to sell, and none is claimed compliant without specialist sign-off.
+
 ## Simulated providers
 
 Every external service sits behind an interface: email, SMS, WhatsApp, push, payment gateway and terminal, government tax system, language model, shipping, marketplace, accounting, SSO, printer and other hardware.
@@ -90,7 +99,6 @@ Every external service sits behind an interface: email, SMS, WhatsApp, push, pay
 
 ## Needs the client
 
-- Launch country and first tax jurisdiction (needed before sub-project 2).
 - First industry modules to prioritise (before sub-project 6).
 - Provider accounts, hosting region, hardware models (when going live).
 
