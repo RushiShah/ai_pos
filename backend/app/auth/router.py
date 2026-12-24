@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Request, Response
 
-from app.auth import schemas, service
+from app.auth import recovery, schemas, service
 from app.auth.deps import COOKIE, CurrentCtx, Db, client_ip, current_session
 from app.core.config import settings
 from app.tenants.models import Tenant
@@ -43,3 +43,18 @@ def logout(ctx: CurrentCtx, db: Db, response: Response):
 @router.get("/me")
 def me(ctx: CurrentCtx, db: Db, row=Depends(current_session)) -> schemas.Me:
     return _me(db.get(User, ctx.user_id), db.get(Tenant, ctx.tenant_id), row.csrf_token)
+
+
+@router.post("/accept-invite", status_code=204)
+def accept_invite(data: schemas.NewPassword, request: Request):
+    recovery.set_password(data.token, data.password, "invite", client_ip(request))
+
+
+@router.post("/forgot-password", status_code=202)
+def forgot_password(data: schemas.EmailOnly, request: Request):
+    recovery.forgot(data.email, client_ip(request))
+
+
+@router.post("/reset-password", status_code=204)
+def reset_password(data: schemas.NewPassword, request: Request):
+    recovery.set_password(data.token, data.password, "reset", client_ip(request))

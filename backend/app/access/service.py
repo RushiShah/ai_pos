@@ -74,6 +74,17 @@ def assign(db: Session, tenant_id: UUID, user_id: UUID, role_id: UUID, scope_typ
                           scope_id=scope_id, expires_at=expires_at))
 
 
+def ensure_an_owner_remains(db: Session) -> None:
+    """Call after a change, inside its transaction. Locking the role serialises concurrent removals."""
+    owner = db.scalars(select(Role).where(Role.name == "Owner", Role.is_template).with_for_update()).one()
+    active = db.scalar(
+        select(RoleAssignment.id).join(User, User.id == RoleAssignment.user_id).where(
+            RoleAssignment.role_id == owner.id, RoleAssignment.scope_type == "tenant",
+            RoleAssignment.expires_at.is_(None), User.status == "active").limit(1))
+    if active is None:
+        raise AppError(409, "last_owner", "The business needs at least one active owner")
+
+
 def _require_grantable(db: Session, ctx: Ctx, permissions: set[str], scope: Scope | None) -> None:
     if not all(can(db, ctx, p, scope) for p in permissions):
         raise AppError(403, "cannot_grant", "You cannot grant permissions or a scope you do not hold")
@@ -132,6 +143,7 @@ def set_assignments(db: Session, ctx: Ctx, user_id: UUID, wanted: list) -> None:
     for a in wanted:
         assign(db, ctx.tenant_id, user_id, a.role_id, a.scope_type, a.scope_id, a.expires_at)
     db.flush()
+    ensure_an_owner_remains(db)
 
     def describe(keys):
         return [{"role_id": r, "scope_type": t, "scope_id": s, "expires_at": e} for r, t, s, e in keys]

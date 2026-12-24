@@ -61,3 +61,12 @@ class Me(BaseModel):
     user: UserOut
     tenant: TenantOut
     csrf_token: str
+
+
+class EmailOnly(BaseModel):
+    email: Email
+
+
+class NewPassword(BaseModel):
+    token: Annotated[str, Field(max_length=200)]
+    password: Password

@@ -40,3 +40,14 @@ class LoginEvent(IdMixin, Base):
     reason: Mapped[str | None]
     ip: Mapped[str | None]
     user_agent: Mapped[str | None]
+
+
+class AuthToken(IdMixin, Base):
+    __tablename__ = "auth_tokens"
+
+    user_id: Mapped[UUID]
+    tenant_id: Mapped[UUID]
+    kind: Mapped[str]
+    token_hash: Mapped[str]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

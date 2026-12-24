@@ -4,14 +4,19 @@ from sqlalchemy import text
 from app.access import router as access
 from app.auth import router as auth
 from app.core import errors
+from app.core.config import settings
 from app.core.db import session_scope
 from app.org import router as org
+from app.providers import registry
+from app.providers import router as dev
 from app.tenants import router as tenants
+from app.users import router as users
 
 API = "/api/v1"
 
 
 def create_app() -> FastAPI:
+    registry.check(settings)
     app = FastAPI(title="POS platform", docs_url=f"{API}/docs", openapi_url=f"{API}/openapi.json")
     errors.install(app)
 
@@ -24,6 +29,6 @@ def create_app() -> FastAPI:
         return {"status": "ok", "database": "ok"}
 
     app.include_router(health, prefix=API)
-    for module in (auth, access, org, tenants):
+    for module in (auth, access, org, tenants, users, dev):
         app.include_router(module.router, prefix=API)
     return app

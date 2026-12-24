@@ -24,13 +24,17 @@ IDLE_MINUTES = 30
 MAX_FAILURES = 5
 
 
-def _digest(token: str) -> str:
+def new_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
 def start_session(db: Session, user_id: UUID, tenant_id: UUID, ip, user_agent) -> tuple[str, str]:
-    token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-    db.add(SessionRow(user_id=user_id, tenant_id=tenant_id, token_hash=_digest(token),
+    token, csrf = new_token(), new_token()
+    db.add(SessionRow(user_id=user_id, tenant_id=tenant_id, token_hash=digest(token),
                       csrf_token=csrf, ip=ip, user_agent=user_agent))
     return token, csrf
 
@@ -100,7 +104,7 @@ def login(data: schemas.Login, ip, user_agent) -> tuple[str, str, User, Tenant]:
 def resolve(token: str) -> SessionRow | None:
     """Return the live session for a cookie token and mark it used."""
     with session_scope() as db:
-        row = db.scalar(select(SessionRow).where(SessionRow.token_hash == _digest(token)))
+        row = db.scalar(select(SessionRow).where(SessionRow.token_hash == digest(token)))
         if row is None or row.revoked_at or now() - row.last_seen_at > timedelta(minutes=IDLE_MINUTES):
             return None
         set_tenant(db, row.tenant_id)
