@@ -7,6 +7,7 @@ os.environ["OWNER_DATABASE_URL"] = "postgresql+psycopg://pos_owner:pos_owner_dev
 os.environ["REDIS_URL"] = "redis://127.0.0.1:6380/1"
 
 import pytest
+import redis
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
@@ -37,12 +38,44 @@ def db_reset(owner_engine):
         )).scalars().all()
         if tables:
             c.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " CASCADE"))
+    redis.Redis.from_url(os.environ["REDIS_URL"]).flushdb()
     yield
 
 
-@pytest.fixture
-def client():
+@pytest.fixture(scope="session")
+def app(owner_engine):
     from app.main import create_app
 
-    with TestClient(create_app()) as c:
+    return create_app()
+
+
+@pytest.fixture
+def client(app):
+    with TestClient(app) as c:
         yield c
+
+
+PASSWORD = "correct horse battery"
+
+
+def signup_body(email="owner@a.com", **overrides):
+    return {
+        "business_name": "Acme", "owner_name": "Olive Owner", "email": email, "password": PASSWORD,
+        "country": "KE", "currency": "KES", "locale": "en-KE", "timezone": "Africa/Nairobi",
+        "business_type": "retail", **overrides,
+    }
+
+
+@pytest.fixture
+def signup(app):
+    """Return a signed-in API client with .user and .tenant."""
+    def make(email="owner@a.com", **overrides):
+        c = TestClient(app)
+        r = c.post("/api/v1/auth/signup", json=signup_body(email, **overrides))
+        assert r.status_code == 201, r.text
+        body = r.json()
+        c.headers["X-CSRF-Token"] = body["csrf_token"]
+        c.user, c.tenant = body["user"], body["tenant"]
+        return c
+
+    return make
