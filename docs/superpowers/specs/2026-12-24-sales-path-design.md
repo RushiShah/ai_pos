@@ -1,6 +1,6 @@
 # Sub-project 2 design: Sales path
 
-Date: 2026-12-24. Parent: [platform design](2026-12-24-platform-design.md). Status: approach approved, document awaiting approval.
+Date: 2026-12-24. Parent: [platform design](2026-12-24-platform-design.md). Status: approved 2026-12-24, including the stated browser PIN risk.
 
 ## Intent
 
