@@ -1,10 +1,12 @@
 import os
+import tempfile
 from pathlib import Path
 
 os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = "postgresql+psycopg://pos_app:pos_app_dev@127.0.0.1:5439/pos_test"
 os.environ["OWNER_DATABASE_URL"] = "postgresql+psycopg://pos_owner:pos_owner_dev@127.0.0.1:5439/pos_test"
 os.environ["REDIS_URL"] = "redis://127.0.0.1:6380/1"
+os.environ["FILES_DIR"] = tempfile.mkdtemp(prefix="pos-files-")
 
 import pytest
 import redis

@@ -24,5 +24,11 @@ def audit_log(ctx: CurrentCtx, db: Db, entity_type: str | None = None, actor_id:
     ]
     query = select(AuditEvent).where(*(make(v) for v, make in filters if v is not None))
     rows = db.scalars(query.order_by(AuditEvent.id.desc()).limit(limit + 1)).all()
-    return {"items": [serialise(r) for r in rows[:limit]],
+    items = [serialise(r) for r in rows[:limit]]
+    if access.allowed_ids(db, ctx, "costs.view", "branch") == set():
+        for item in items:
+            for side in (item["before"], item["after"]):
+                if side:
+                    side.pop("cost", None)
+    return {"items": items,
             "next_cursor": rows[limit - 1].id if len(rows) > limit else None}

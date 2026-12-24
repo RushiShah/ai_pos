@@ -40,6 +40,8 @@ for _name, _actions in {
     "expenses": (*CRUD, "approve", "export"),
     "reports": ("view", "export"),
     "kitchen": ("view", "edit"),
+    "taxes": ("view", "edit"),
+    "costs": ("view",),  # purchase cost and margin
 }.items():
     register(_name, _actions)
 
@@ -57,17 +59,17 @@ def _grant(spec: str) -> set[str]:
 _SITE = "branches:view warehouses:view registers:view devices:view"
 _TEMPLATES = {
     "Branch Manager": f"{_SITE} registers:create,edit devices:create,edit users:view,create,edit,administer roles:view "
-                      "approvals:* settings:view products:* sales:* payments:* shifts:* inventory:* "
+                      "approvals:* settings:view taxes:view costs:view products:* sales:* payments:* shifts:* inventory:* "
                       "suppliers:view purchasing:view,create,approve customers:* employees:* expenses:* reports:*",
     "Store Manager": f"{_SITE} approvals:* products:view,create,edit sales:* payments:* shifts:* inventory:* "
-                     "customers:* reports:view",
-    "Cashier": "registers:view products:view sales:view,create payments:view,create shifts:view,create "
+                     "customers:* reports:view taxes:view",
+    "Cashier": "taxes:view registers:view products:view sales:view,create payments:view,create shifts:view,create "
                "customers:view,create,edit",
-    "Sales Associate": "products:view sales:view,create customers:view,create,edit inventory:view",
-    "Inventory Manager": "warehouses:view products:* inventory:* suppliers:* purchasing:view,create reports:*",
+    "Sales Associate": "taxes:view products:view sales:view,create customers:view,create,edit inventory:view",
+    "Inventory Manager": "costs:view taxes:view warehouses:view products:* inventory:* suppliers:* purchasing:view,create reports:*",
     "Warehouse Operator": "warehouses:view products:view inventory:view,create,edit",
-    "Purchasing Manager": "products:view suppliers:* purchasing:* inventory:view reports:*",
-    "Accountant": "sales:view,export payments:view expenses:* reports:* audit:view",
+    "Purchasing Manager": "costs:view products:view suppliers:* purchasing:* inventory:view reports:*",
+    "Accountant": "costs:view taxes:* sales:view,export payments:view expenses:* reports:* audit:view",
     "HR Manager": "users:view employees:* reports:view",
     "Waiter": "products:view sales:view,create,edit payments:view,create kitchen:view",
     "Kitchen Staff": "kitchen:* products:view",

@@ -9,3 +9,4 @@ web/test-results/
 web/playwright-report/
 web/next-env.d.ts
 *.tsbuildinfo
+backend/var/
