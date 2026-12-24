@@ -7,9 +7,11 @@ from app.auth import router as auth
 from app.core import errors
 from app.core.config import settings
 from app.core.db import session_scope
+from app.modules import router as modules
 from app.org import router as org
 from app.providers import registry
 from app.providers import router as dev
+from app.settings_ import router as settings_routes
 from app.tenants import router as tenants
 from app.users import router as users
 
@@ -30,6 +32,6 @@ def create_app() -> FastAPI:
         return {"status": "ok", "database": "ok"}
 
     app.include_router(health, prefix=API)
-    for module in (auth, access, org, tenants, users, approvals, dev):
+    for module in (auth, access, org, tenants, users, approvals, dev, settings_routes, modules):
         app.include_router(module.router, prefix=API)
     return app
