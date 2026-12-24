@@ -10,7 +10,7 @@ from app.core.context import Ctx
 from app.core.model import now
 from app.tenants.models import Tenant
 
-SECRET_COLUMNS = {"password_hash", "pin_hash", "mfa_secret", "mfa_last_step", "token_hash", "csrf_token"}
+SECRET_COLUMNS = {"password_hash", "pin_hash", "mfa_secret", "mfa_last_step", "token_hash", "csrf_token", "till_pin"}
 NOT_EXPORTED = {"auth_tokens"}
 
 

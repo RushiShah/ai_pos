@@ -1,0 +1,71 @@
+"""Everything a till needs to sell with no network."""
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.access import service as access
+from app.auth import service as auth
+from app.catalog import service as catalog
+from app.catalog.models import Category, PriceEntry, PriceList, Product
+from app.core.context import Ctx
+from app.core.reference import minor_units
+from app.org.models import Branch, Device, Register
+from app.pos.devices import Till
+from app.settings_ import registry, service as settings
+from app.tax import service as tax
+from app.tenants.models import Tenant
+from app.users.models import User
+
+registry.define("pos.offline_max_hours", int, 72, ["tenant"])
+registry.define("pos.offline_max_sales", int, 500, ["tenant"])
+
+
+def staff_ctx(till: Till, user_id) -> Ctx:
+    return Ctx(till.tenant_id, user_id, None, None)
+
+
+def build(db: Session, till: Till) -> dict:
+    tenant = db.get(Tenant, till.tenant_id)
+    register = db.get(Register, till.register_id)
+    branch = db.get(Branch, register.branch_id)
+    scope = access.Scope("register", register.id)
+
+    products = db.scalars(select(Product).where(Product.archived_at.is_(None)).order_by(Product.name)).all()
+    products = [p for p in products if branch.id not in p.unavailable_branch_ids]
+    described = catalog.describe(db, products, with_cost=False)
+
+    lists = db.scalars(select(PriceList).where(
+        or_(PriceList.branch_id.is_(None), PriceList.branch_id == branch.id),
+        PriceList.customer_group.is_(None))).all()
+    entries = db.scalars(select(PriceEntry).where(PriceEntry.list_id.in_([p.id for p in lists]))).all()
+
+    staff = []
+    for user in db.scalars(select(User).where(User.status == "active").order_by(User.name)):
+        ctx = staff_ctx(till, user.id)
+        verifier = auth.till_verifier(db, user.id)
+        if verifier and access.can(db, ctx, "sales.create", scope):
+            staff.append({"id": user.id, "name": user.name, "verifier": verifier,
+                          "can_discount": access.can(db, ctx, "sales.approve", scope)})
+
+    def value(key):
+        return settings.get(db, key, branch_id=branch.id)
+
+    return jsonable_encoder({
+        "tenant": {"name": tenant.name, "currency": tenant.currency, "locale": tenant.locale,
+                   "minor_units": minor_units(tenant.currency), "branding": tenant.branding},
+        "branch": {"id": branch.id, "name": branch.name, "code": branch.code, "address": branch.address},
+        "register": {"id": register.id, "name": register.name, "code": register.code},
+        "device": {"id": till.device_id, "number": db.get(Device, till.device_id).number},
+        "products": described,
+        "categories": [{"id": c.id, "name": c.name} for c in db.scalars(select(Category).order_by(Category.name))],
+        "price_lists": [{"id": p.id, "branch_id": p.branch_id, "starts_at": p.starts_at, "ends_at": p.ends_at,
+                         "prices": [{"product_id": e.product_id, "price": str(e.price),
+                                     "min_quantity": str(e.min_quantity)} for e in entries if e.list_id == p.id]}
+                        for p in lists],
+        "tax_categories": tax.listing(db),
+        "tax_options": {"inclusive": value("tax.prices_include_tax"), "rounding": value("tax.rounding_mode"),
+                        "level": value("tax.rounding_level"), "cash_step": value("tax.cash_rounding_step")},
+        "staff": staff,
+        "limits": {"offline_max_hours": value("pos.offline_max_hours"),
+                   "offline_max_sales": value("pos.offline_max_sales")},
+    })

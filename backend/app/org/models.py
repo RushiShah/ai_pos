@@ -49,4 +49,6 @@ class Device(TenantMixin, Archivable, Base):
     register_id: Mapped[UUID]
     name: Mapped[str]
     device_code: Mapped[str]
+    number: Mapped[int | None]
+    token_hash: Mapped[str | None]
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

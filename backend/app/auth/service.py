@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import secrets
 from datetime import timedelta
@@ -181,3 +182,21 @@ def check_pin(db: Session, tenant_id: UUID, email: str, pin: str) -> UUID | None
     if not ok or db.get(User, identity.user_id).status != "active":
         return None
     return identity.user_id
+
+
+TILL_ITERATIONS = 600_000
+
+
+def set_till_pin(db: Session, ctx, pin: str, password: str) -> None:
+    """A till checks this PIN offline, so it is kept in a form a browser can verify (PBKDF2)."""
+    identity = confirm_password(db, ctx.user_id, password)
+    salt = secrets.token_bytes(16)
+    derived = hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, TILL_ITERATIONS)
+    identity.till_pin = {"salt": base64.b64encode(salt).decode(), "hash": base64.b64encode(derived).decode(),
+                         "iterations": TILL_ITERATIONS}
+    audit.record(db, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, action="user.set_till_code",
+                 entity_type="user", entity_id=ctx.user_id, ip=ctx.ip)
+
+
+def till_verifier(db: Session, user_id: UUID) -> dict | None:
+    return db.get(Identity, user_id).till_pin

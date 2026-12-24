@@ -5,6 +5,7 @@ from sqlalchemy import text
 
 PUBLIC = {
     "/health", "/reference", "/dev/outbox", "/auth/signup", "/auth/login", "/auth/accept-invite",
+    "/pos/bootstrap", "/pos/sales", "/pos/sales/{id}/receipt",  # device token, checked in test_pos
     "/auth/forgot-password", "/auth/reset-password", "/auth/sso/mock/start", "/auth/sso/mock/callback",
 }
 # sign-in tables: read before the tenant is known, touched only by app.auth

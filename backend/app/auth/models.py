@@ -3,6 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import BigInteger, DateTime
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.model import Base, IdMixin, now
@@ -16,6 +17,7 @@ class Identity(Base):
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str | None]
     pin_hash: Mapped[str | None]
+    till_pin: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     mfa_secret: Mapped[str | None]
     mfa_enabled: Mapped[bool] = mapped_column(default=False)
     mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)

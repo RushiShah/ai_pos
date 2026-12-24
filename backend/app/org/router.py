@@ -46,7 +46,7 @@ RESOURCES = [
 
 
 def serialise(row) -> dict:
-    return jsonable_encoder({c.key: getattr(row, c.key) for c in row.__table__.columns if c.key != "tenant_id"})
+    return jsonable_encoder({c.key: getattr(row, c.key) for c in row.__table__.columns if c.key not in ("tenant_id", "token_hash")})
 
 
 def add_routes(res: Resource) -> None:

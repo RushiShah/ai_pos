@@ -1,0 +1,62 @@
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel, Field
+
+from app.auth.schemas import Name
+from app.core.types import Money, Quantity, Rate
+
+
+class Component(BaseModel):
+    name: Name
+    rate: Rate
+    compound: bool = False
+
+
+class Line(BaseModel):
+    product_id: UUID
+    name: Name
+    sku: str | None = None
+    quantity: Quantity
+    unit_price: Money
+    discount: Money = Decimal(0)
+    components: list[Component] = Field([], max_length=10)
+    choices: list[UUID] = []  # alternatives picked inside a configurable bundle
+
+
+class Options(BaseModel):
+    inclusive: bool
+    rounding: Literal["half_up", "half_even"]
+    level: Literal["line", "total"]
+    minor_units: int = Field(ge=0, le=4)
+    cash_step: Money = Decimal(0)
+
+
+class Totals(BaseModel):
+    net: Money
+    taxes: dict[str, Money]
+    total: Money
+    payable: Money
+
+
+class Customer(BaseModel):
+    name: str = Field("", max_length=200)
+    phone: str = Field("", max_length=50)
+
+
+class SaleIn(BaseModel):
+    id: UUID
+    number: Name
+    cashier_id: UUID
+    sold_at: AwareDatetime
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    lines: list[Line] = Field(min_length=1, max_length=500)
+    options: Options
+    order_discount: Money = Decimal(0)
+    totals: Totals
+    tendered: Money
+    customer: Customer | None = None
+    note: str = Field("", max_length=500)
+    order_type: str = Field("", max_length=50)
+    channel: Literal["in_store", "online", "delivery", "phone", "other"] = "in_store"
