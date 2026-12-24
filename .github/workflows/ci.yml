@@ -1,0 +1,18 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --wait
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: python -m venv .venv && .venv/bin/python -m pip install -e ".[dev]"
+        working-directory: backend
+      - run: .venv/bin/python -m pytest -q
+        working-directory: backend
+      - run: npm ci && npm test && npm run typecheck && npm run build && npx playwright install --with-deps chromium && npm run e2e
+        working-directory: web
