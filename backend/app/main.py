@@ -5,6 +5,8 @@ from app.access import router as access
 from app.auth import router as auth
 from app.core import errors
 from app.core.db import session_scope
+from app.org import router as org
+from app.tenants import router as tenants
 
 API = "/api/v1"
 
@@ -22,6 +24,6 @@ def create_app() -> FastAPI:
         return {"status": "ok", "database": "ok"}
 
     app.include_router(health, prefix=API)
-    for module in (auth, access):
+    for module in (auth, access, org, tenants):
         app.include_router(module.router, prefix=API)
     return app
