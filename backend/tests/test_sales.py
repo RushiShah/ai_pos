@@ -137,7 +137,7 @@ def test_tax_rates_change_at_the_business_local_midnight(signup, app):
     r = owner.post(f"{API}/tax-categories/{category}/rates",
                    json={"effective_from": "2021-01-01", "components": vat("16")})
     assert r.status_code == 201, r.text
-    item = product(owner, tax_category_id=category)
+    item = product(owner, tax_category_id=category, track_stock=False)
     till = enrol(owner, app)
     body = sale(till, owner, item, components=[{"name": "VAT", "rate": "16"}])
     body["sold_at"] = "2020-12-31T22:00:00Z"
