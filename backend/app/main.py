@@ -1,3 +1,5 @@
+from zoneinfo import available_timezones
+
 from fastapi import APIRouter, FastAPI
 from sqlalchemy import text
 
@@ -5,7 +7,7 @@ from app.access import router as access
 from app.approvals import router as approvals
 from app.audit import router as audit
 from app.auth import router as auth
-from app.core import errors
+from app.core import errors, reference
 from app.core.config import settings
 from app.core.db import session_scope
 from app.modules import router as modules
@@ -31,6 +33,11 @@ def create_app() -> FastAPI:
         with session_scope() as db:
             db.execute(text("SELECT 1"))
         return {"status": "ok", "database": "ok"}
+
+    @health.get("/reference")
+    def reference_lists():
+        return {"countries": sorted(reference.COUNTRIES), "currencies": sorted(reference.CURRENCIES),
+                "timezones": sorted(available_timezones())}
 
     app.include_router(health, prefix=API)
     for module in (auth, access, org, tenants, users, approvals, dev, settings_routes, modules, audit):

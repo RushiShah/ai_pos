@@ -5,3 +5,7 @@ node_modules/
 .next/
 .superpowers/
 *.egg-info/
+web/test-results/
+web/playwright-report/
+web/next-env.d.ts
+*.tsbuildinfo

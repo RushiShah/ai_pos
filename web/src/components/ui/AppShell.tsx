@@ -1,0 +1,105 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { api, ApiError, setCsrf } from "@/lib/api";
+import { t, type Key } from "@/lib/i18n";
+import { applyTheme } from "@/lib/theme";
+import { Loading, Problem } from "./States";
+
+type Session = {
+  user: { id: string; name: string; email: string };
+  tenant: any;
+  /** true if the user holds the permission anywhere; the server enforces the scope */
+  can: (permission: string) => boolean;
+  refresh: () => Promise<void>;
+};
+const SessionContext = createContext<Session | null>(null);
+export const useSession = () => useContext(SessionContext)!;
+
+const NAV: [string, Key, string?][] = [
+  ["/", "nav.home"],
+  ["/organisation", "nav.organisation", "branches.view"],
+  ["/users", "nav.users", "users.view"],
+  ["/roles", "nav.roles", "roles.view"],
+  ["/approvals", "nav.approvals", "approvals.view"],
+  ["/settings", "nav.settings", "settings.view"],
+  ["/modules", "nav.modules", "modules.view"],
+  ["/audit", "nav.audit", "audit.view"],
+  ["/account/security", "nav.security"],
+];
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const path = usePathname();
+  const [session, setSession] = useState<Session>();
+  const [failed, setFailed] = useState("");
+  const [open, setOpen] = useState(false);
+
+  const load = async () => {
+    try {
+      const me = await api("/auth/me");
+      setCsrf(me.csrf_token);
+      let tenant = me.tenant;
+      let permissions = new Set<string>();
+      try {
+        tenant = await api("/tenant");
+        const access = await api(`/users/${me.user.id}/effective-access`);
+        permissions = new Set(access.map((a: any) => a.permission));
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "mfa_enrolment_required")) throw e;
+        router.replace("/account/security");
+      }
+      applyTheme(tenant.branding?.theme ?? "fresh", tenant.branding?.accent);
+      setSession({ user: me.user, tenant, can: (p) => permissions.has(p), refresh: load });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) router.replace("/login");
+      else setFailed(e instanceof Error ? e.message : String(e));
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  useEffect(() => setOpen(false), [path]);
+
+  if (failed) return <Problem text={failed} />;
+  if (!session) return <Loading />;
+
+  const signOut = async () => {
+    await api("/auth/logout", { method: "POST" });
+    router.replace("/login");
+  };
+
+  return (
+    <SessionContext.Provider value={session}>
+      <a className="skip" href="#content">{t("nav.skip")}</a>
+      <div className="shell">
+        <nav aria-label={t("nav.menu")}>
+          <div className="row spread">
+            <span className="brandname">
+              {session.tenant.branding?.logo && <img src={session.tenant.branding.logo} alt="" />}
+              {session.tenant.name}
+            </span>
+            <button type="button" className="secondary menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {t("nav.menu")}
+            </button>
+          </div>
+          <ul className={open ? "open" : undefined}>
+            {NAV.filter(([, , permission]) => !permission || session.can(permission)).map(([href, key]) => (
+              <li key={href}>
+                <Link href={href} aria-current={path === href ? "page" : undefined}>{t(key)}</Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <main id="content">
+          <div className="topbar">
+            <span>{session.user.name}</span>
+            <button type="button" className="secondary" onClick={signOut}>{t("nav.signOut")}</button>
+          </div>
+          {children}
+        </main>
+      </div>
+    </SessionContext.Provider>
+  );
+}
