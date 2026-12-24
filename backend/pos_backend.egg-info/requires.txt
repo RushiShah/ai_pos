@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+sqlalchemy>=2
+psycopg[binary]
+alembic
+pydantic[email]
+argon2-cffi
+redis
+pyotp
+tzdata
+
+[dev]
+pytest
+httpx
