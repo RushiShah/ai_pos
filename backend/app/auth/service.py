@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.access import service as access
 from app.audit import service as audit
 from app.auth import passwords, schemas
 from app.auth.models import Identity, LoginEvent, SessionRow
@@ -15,6 +16,7 @@ from app.core.db import session_scope, set_tenant
 from app.core.errors import AppError
 from app.core.ids import new_id
 from app.core.model import now
+from app.org.defaults import create_defaults
 from app.tenants.models import Tenant
 from app.users.models import User
 
@@ -51,6 +53,9 @@ def signup(data: schemas.Signup, ip, user_agent) -> tuple[str, str, User, Tenant
             db.add(Identity(user_id=user_id, tenant_id=tenant_id, email=data.email,
                             password_hash=passwords.hash_password(data.password)))
             db.flush()
+            create_defaults(db, tenant_id, data.business_name, data.timezone)
+            access.seed_templates(db, tenant_id)
+            access.assign(db, tenant_id, user_id, access.role_by_name(db, "Owner").id)
             audit.record(db, tenant_id=tenant_id, actor_id=user_id, action="tenant.create",
                          entity_type="tenant", entity_id=tenant_id, after={"name": tenant.name}, ip=ip)
             token, csrf = start_session(db, user_id, tenant_id, ip, user_agent)

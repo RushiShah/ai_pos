@@ -79,3 +79,58 @@ def signup(app):
         return c
 
     return make
+
+
+@pytest.fixture
+def member(app):
+    """Create a signed-in user in an owner's tenant with the given template roles."""
+    from app.access import service as access
+    from app.auth import passwords
+    from app.auth.models import Identity
+    from app.core.db import session_scope
+    from app.users.models import User
+
+    def make(owner, email, role="Cashier", scope_type="tenant", scope_id=None, expires_at=None):
+        tenant_id = owner.tenant["id"]
+        with session_scope(tenant_id) as db:
+            user = User(tenant_id=tenant_id, email=email, name=email.split("@")[0])
+            db.add(user)
+            db.flush()
+            db.add(Identity(user_id=user.id, tenant_id=tenant_id, email=email,
+                            password_hash=passwords.hash_password(PASSWORD)))
+            access.assign(db, tenant_id, user.id, access.role_by_name(db, role).id,
+                          scope_type, scope_id, expires_at)
+        c = TestClient(app)
+        r = c.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+        assert r.status_code == 200, r.text
+        c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
+        c.user, c.tenant = r.json()["user"], r.json()["tenant"]
+        return c
+
+    return make
+
+
+@pytest.fixture
+def org(owner_engine):
+    """Add a second branch with a register and warehouse in each branch."""
+    from app.core.db import session_scope
+    from app.org.models import Branch, Register, Warehouse
+    from sqlalchemy import select
+
+    def make(owner):
+        with session_scope(owner.tenant["id"]) as db:
+            b1 = db.scalars(select(Branch)).one()
+            b2 = Branch(tenant_id=b1.tenant_id, legal_entity_id=b1.legal_entity_id, name="Second", code="B2",
+                        timezone=b1.timezone)
+            db.add(b2)
+            db.flush()
+            out = {"b1": str(b1.id), "b2": str(b2.id), "legal_entity": str(b1.legal_entity_id)}
+            for key, branch in (("1", b1), ("2", b2)):
+                r = Register(tenant_id=b1.tenant_id, branch_id=branch.id, name=f"Till {key}", code=f"T{key}")
+                w = Warehouse(tenant_id=b1.tenant_id, branch_id=branch.id, name=f"Store {key}")
+                db.add_all([r, w])
+                db.flush()
+                out |= {f"r{key}": str(r.id), f"w{key}": str(w.id)}
+        return out
+
+    return make
