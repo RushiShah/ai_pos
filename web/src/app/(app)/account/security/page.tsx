@@ -52,6 +52,25 @@ function ManagerPin() {
   );
 }
 
+function TillPin() {
+  const action = useAction();
+  const [saved, setSaved] = useState(false);
+  return (
+    <form className="card" onSubmit={action.submit(async (v) => {
+      setSaved(false);
+      await api("/me/till-pin", { method: "PUT", body: v });
+      setSaved(true);
+    })}>
+      <h2>Till PIN</h2>
+      <Field label="New till PIN (6 to 12 digits)" name="pin" type="password" inputMode="numeric" pattern="\d{6,12}" required />
+      <Field label="Your account password" name="password" type="password" required />
+      {action.error && <Problem text={action.error} />}
+      {saved && <Notice text={t("common.saved")} />}
+      <button disabled={action.busy}>Set till PIN</button>
+    </form>
+  );
+}
+
 export default function Security() {
   const sessions = useData<any[]>("/me/sessions");
   const action = useAction();
@@ -61,6 +80,7 @@ export default function Security() {
       <div className="cards">
         <TwoStep />
         <ManagerPin />
+        <TillPin />
       </div>
       <section className="card stack">
         <h2>Where you are signed in</h2>

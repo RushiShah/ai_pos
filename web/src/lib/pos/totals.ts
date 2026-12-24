@@ -113,5 +113,12 @@ export function calculate(lines: CalcLine[], options: Options, orderDiscount = "
   };
 }
 
+/** A typed number the server will accept, with at most `places` decimals; otherwise null. */
+export function amount(text: string, places: number): string | null {
+  const value = text.trim();
+  const match = /^(\d{0,9})(?:\.(\d*))?$/.exec(value);
+  return match && (match[1] || match[2]) && (match[2] ?? "").length <= places ? value : null;
+}
+
 export const difference = (a: string, b: string, places: number) => format(sub(parse(a), parse(b)), places);
 export const atLeast = (a: string, b: string) => compare(parse(a), parse(b)) >= 0;

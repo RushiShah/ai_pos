@@ -42,7 +42,7 @@ export function ProductDialog({ product, products, onClose, onSaved }:
         barcodes: list(v.barcodes), tags: list(v.tags), attributes,
         price: v.price || "0", min_price: v.min_price || null, max_price: v.max_price || null,
         category_id: v.category_id || null, brand_id: v.brand_id || null, unit_id: v.unit_id || null,
-        tax_category_id: v.tax_category_id ?? product.tax_category_id ?? null,
+        tax_category_id: (v.tax_category_id ?? product.tax_category_id) || null,
         parent_id: v.parent_id || null,
         unavailable_branch_ids: branches.data ? form.getAll("unavailable") : product.unavailable_branch_ids ?? [],
         components: form.getAll("component_product").map((id, i) =>

@@ -10,7 +10,7 @@ export type Verifier = { salt: string; hash: string; iterations: number };
 export type Staff = { id: string; name: string; can_discount: boolean; verifier: Verifier };
 export type TillData = {
   tenant: { name: string; currency: string; locale: string; timezone: string; minor_units: number; branding: any };
-  branch: { id: string; name: string; code: string; address: string | null };
+  branch: { id: string; name: string; code: string; address: Record<string, string> };
   register: { id: string; name: string; code: string };
   device: { id: string; number: number };
   products: Product[];

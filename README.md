@@ -2,7 +2,9 @@
 
 Requirements: [requirements.md](requirements.md). Design: [docs/superpowers/specs](docs/superpowers/specs).
 
-**Built so far: the foundation (piece 1 of 9) and stage 1 of piece 2: catalog, prices, taxes and stock.** There is no checkout yet.
+**Built so far: the foundation (piece 1 of 9) and most of piece 2: catalog, prices, taxes, stock, and a cash till that works offline.**
+Still to come in piece 2: quotes, sales orders, invoices, manager approval at the till, price override, custom
+sale fields, quick keys, a log of cancelled baskets and stored customers. Card payments, returns and shifts are piece 3.
 
 ## Run it (Windows PowerShell)
 
@@ -27,6 +29,19 @@ npm run dev
 Open http://localhost:3000/signup.
 
 `APP_ENV` defaults to `production`, which refuses to start with simulated payment or tax providers.
+
+## Using the till
+
+1. Add a register under **Organisation**, and have each cashier set a till PIN under **My security**.
+2. Open `/pos` while signed in as someone who may manage devices, and pick the register. That person is then signed out.
+3. Cashiers unlock with their PIN. F2 searches or scans, F9 takes cash.
+
+Offline use needs the production build (`npm run build; npm start`) and either `localhost` or HTTPS.
+A till stops selling after 72 hours offline or 500 unsent sales (`pos.offline_max_hours`, `pos.offline_max_sales`).
+Sales the server disagrees with are kept and listed under **Sales → Needs review**.
+
+Someone who steals a till and can read its storage could work out a PIN by trial. Archive the device under
+**Organisation → Devices** to switch it off, and have its cashiers change their PINs.
 
 ## Tests
 

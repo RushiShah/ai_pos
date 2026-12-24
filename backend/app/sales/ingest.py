@@ -130,13 +130,14 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
                                                   Warehouse.archived_at.is_(None)).order_by(Warehouse.id).limit(1))
     short = False
     for product, quantity in _deductions(db, data, products):
-        if not product.track_stock:
+        quantity = quantity.quantize(Decimal("0.001"))
+        if not product.track_stock or not quantity:
             continue
         if warehouse is None:
             flags.add("no_warehouse")
             break
         stock.record(db, till.tenant_id, data.cashier_id, product.id, warehouse.id, "sell",
-                     quantity.quantize(Decimal("0.001")), f"Sale {data.number}", source=("sale", data.id),
+                     quantity, f"Sale {data.number}", source=("sale", data.id),
                      allow_negative=True)
         short = short or stock.on_hand(db, product.id, warehouse.id) < 0
     if short:

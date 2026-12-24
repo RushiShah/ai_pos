@@ -23,6 +23,7 @@ const en = {
   "table.pageOf": "Page {page} of {total}",
   "nav.home": "Home",
   "nav.products": "Products",
+  "nav.sales": "Sales",
   "nav.prices": "Price lists",
   "nav.taxes": "Taxes",
   "nav.stock": "Stock",

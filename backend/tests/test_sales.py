@@ -142,3 +142,9 @@ def test_tax_rates_change_at_the_business_local_midnight(signup, app):
     body = sale(till, owner, item, components=[{"name": "VAT", "rate": "16"}])
     body["sold_at"] = "2020-12-31T22:00:00Z"
     assert submit(till, body).json()["flags"] == []
+
+
+def test_a_tiny_weighed_bundle_still_syncs(signup, app):
+    owner, item, till = shop(signup, app)
+    pack = product(owner, "Pinch", type="bundle", components=[{"product_id": item["id"], "quantity": "0.001"}])
+    assert submit(till, sale(till, owner, pack, "0.001")).status_code == 200

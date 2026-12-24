@@ -2,7 +2,7 @@
 import examples from "../../../../shared/tax-examples.json";
 import { componentsFor, priceFor, type TillData } from "./catalog";
 import { blocked, checkPin, syncQueue, type QueuedSale, type SaleQueue } from "./queue";
-import { calculate } from "./totals";
+import { amount, calculate } from "./totals";
 
 describe("till totals match the server", () => {
   it.each(examples as any[])("$name", (e) => {
@@ -98,5 +98,15 @@ describe("offline limits and unlock", () => {
     verifier.hash = pbkdf2Sync("123456", "salt", 1, 32, "sha256").toString("base64");
     expect(await checkPin("123456", verifier)).toBe(true);
     expect(await checkPin("123457", verifier)).toBe(false);
+  });
+});
+
+describe("typed numbers", () => {
+  it("accepts only what the server will store", () => {
+    expect(amount("1.235", 3)).toBe("1.235");
+    expect(amount(" 12 ", 0)).toBe("12");
+    for (const [text, places] of [["1.2345", 3], ["1.5", 0], ["-1", 2], ["abc", 2], ["", 2], ["1234567890", 3]] as const) {
+      expect(amount(text, places)).toBeNull();
+    }
   });
 });
