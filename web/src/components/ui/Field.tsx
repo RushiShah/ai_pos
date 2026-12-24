@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 type Common = { label: string; error?: string; hint?: string };
 
@@ -36,6 +36,15 @@ export function Select({ label, error, hint, options, ...props }:
       <select {...props} {...aria(id, { label, error, hint })}>
         {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
       </select>
+    </Wrap>
+  );
+}
+
+export function TextArea({ label, error, hint, ...props }: Common & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId();
+  return (
+    <Wrap label={label} error={error} hint={hint} id={id}>
+      <textarea rows={4} {...props} {...aria(id, { label, error, hint })} />
     </Wrap>
   );
 }

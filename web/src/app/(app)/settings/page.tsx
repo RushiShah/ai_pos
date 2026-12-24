@@ -6,6 +6,7 @@ import { Loading, Notice, Problem } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useAction, useData } from "@/lib/use";
+import { BusinessData } from "./BusinessData";
 
 const toDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader();
@@ -89,6 +90,7 @@ export default function Settings() {
       <div className="cards">
         <Appearance />
         {can("security.administer") && <SecurityRules />}
+        {(can("tenant.export") || can("tenant.administer")) && <BusinessData />}
       </div>
     </>
   );

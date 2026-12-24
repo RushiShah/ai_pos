@@ -8,6 +8,8 @@ import { Problem } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useAction, useData } from "@/lib/use";
+import { BusinessProfile } from "./BusinessProfile";
+import { HoursDialog, TaxDialog } from "./details";
 
 type Kind = {
   path: string; permission: string; title: string; one: string; code?: [string, string];
@@ -24,12 +26,20 @@ const KINDS: Kind[] = [
   { path: "legal-entities", permission: "legal_entities", title: "Legal entities", one: "legal entity" },
 ];
 
+const EXTRA: Record<string, { label: string }> = {
+  branches: { label: "Hours" },
+  "legal-entities": { label: "Tax registrations" },
+};
+
 function Section({ kind, version, changed }: { kind: Kind; version: number; changed: () => void }) {
   const { can } = useSession();
   const rows = useData<any[]>(`/${kind.path}?v=${version}`);
   const parents = useData<any[]>(kind.parent ? `/${kind.parent.path}?v=${version}` : null);
   const [editing, setEditing] = useState<any>();
+  const [detail, setDetail] = useState<any>();
   const action = useAction();
+  // reload before a dialog closes, so reopening it never shows the old values
+  const saved = async () => { await rows.reload(); changed(); };
   const parentName = (id: string) => parents.data?.find((p) => p.id === id)?.name ?? "";
   const isNew = editing && !editing.id;
 
@@ -49,6 +59,10 @@ function Section({ kind, version, changed }: { kind: Kind; version: number; chan
           : []),
         ...(can(`${kind.permission}.edit`) ? [{ key: "actions", header: t("common.actions"), render: (r: any) => (
           <span className="row">
+            {EXTRA[kind.path] && (
+              <button type="button" className="secondary" aria-label={`${EXTRA[kind.path].label} for ${r.name}`}
+                onClick={() => setDetail(r)}>{EXTRA[kind.path].label}</button>
+            )}
             <button type="button" className="secondary" aria-label={`${t("common.edit")} ${r.name}`}
               onClick={() => setEditing(r)}>{t("common.edit")}</button>
             <button type="button" className="secondary" aria-label={`${t("common.archive")} ${r.name}`}
@@ -58,12 +72,15 @@ function Section({ kind, version, changed }: { kind: Kind; version: number; chan
           </span>
         ) }] : []),
       ]} />
+      {detail && (kind.path === "branches"
+        ? <HoursDialog branch={detail} onClose={() => setDetail(undefined)} onSaved={saved} />
+        : <TaxDialog entity={detail} onClose={() => setDetail(undefined)} onSaved={saved} />)}
       {editing && (
         <FormDialog title={`${isNew ? t("common.add") : t("common.edit")} ${kind.one}`} onClose={() => setEditing(undefined)}
           onSubmit={async (values) => {
             await api(isNew ? `/${kind.path}` : `/${kind.path}/${editing.id}`,
               { body: values, method: isNew ? "POST" : "PATCH" });
-            changed();
+            await saved();
           }}>
           {isNew && kind.parent && <Select label={kind.parent.label} name={kind.parent.field}
             options={(parents.data ?? []).map((p) => [p.id, p.name])} />}
@@ -82,6 +99,7 @@ export default function Organisation() {
   return (
     <>
       <h1>{t("nav.organisation")}</h1>
+      {can("tenant.edit") && <BusinessProfile />}
       {KINDS.filter((k) => can(`${k.permission}.view`)).map((k) =>
         <Section key={k.path} kind={k} version={version} changed={() => setVersion((v) => v + 1)} />)}
     </>

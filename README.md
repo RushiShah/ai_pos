@@ -43,7 +43,7 @@ On Windows, run web commands from a path with an upper-case drive letter (`D:\..
 | Service | Now | For real use |
 |---|---|---|
 | Email, SMS | Stored and readable at `/api/v1/dev/outbox` (development only) | Provider account and adapter |
-| Single sign-on | Off. `SSO_MOCK=1` turns on a stand-in that signs in any email **without a password** | Identity provider |
+| Single sign-on | Off. `SSO_MOCK=1` adds a marked button to the sign-in page, a stand-in that signs in any email **without a password** | Identity provider |
 | Payments, tax filing | Not used yet | Later sub-projects |
 
 ## Before going live

@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const python = process.platform === "win32" ? ".venv\\Scripts\\python" : ".venv/bin/python";
-const env = { APP_ENV: "development" };
+const env = { APP_ENV: "development", SSO_MOCK: "1" };
 
 export default defineConfig({
   testDir: "e2e",

@@ -12,8 +12,12 @@ from app.core.errors import AppError, not_found
 from app.core.ratelimit import _redis
 
 
+def enabled() -> bool:
+    return settings.sso_mock and not settings.production
+
+
 def _enabled() -> None:
-    if not settings.sso_mock or settings.production:
+    if not enabled():
         raise not_found()
 
 
