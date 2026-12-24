@@ -66,3 +66,20 @@ class BundleComponent(TenantMixin, Base):
     product_id: Mapped[UUID]
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3))
     group_name: Mapped[str | None]
+
+
+class PriceList(TenantMixin, Base):
+    __tablename__ = "price_lists"
+    name: Mapped[str]
+    branch_id: Mapped[UUID | None]
+    customer_group: Mapped[str | None]
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PriceEntry(TenantMixin, Base):
+    __tablename__ = "price_entries"
+    list_id: Mapped[UUID]
+    product_id: Mapped[UUID]
+    min_quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3))
+    price: Mapped[Decimal] = mapped_column(Money)
