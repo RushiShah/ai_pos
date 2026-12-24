@@ -20,11 +20,12 @@ export default function Dashboard() {
       <h1>{tenant.name}</h1>
       <p>{new Intl.DisplayNames(["en"], { type: "region" }).of(tenant.country)} · {tenant.currency} · {tenant.timezone}</p>
       <div className="cards">
+        {can("products.view") && <Count label="Products" path="/products" href="/products" />}
         {can("branches.view") && <Count label="Branches" path="/branches" href="/organisation" />}
         {can("registers.view") && <Count label="Registers" path="/registers" href="/organisation" />}
         {can("users.view") && <Count label="Users" path="/users" href="/users" />}
       </div>
-      <p>Checkout, products and stock arrive with the next stage of the build.</p>
+      <p>Checkout and offline selling arrive with the next stage of the build.</p>
     </>
   );
 }

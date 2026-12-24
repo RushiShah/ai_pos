@@ -4,16 +4,10 @@ import { useSession } from "@/components/ui/AppShell";
 import { Field, Select } from "@/components/ui/Field";
 import { Loading, Notice, Problem } from "@/components/ui/States";
 import { api } from "@/lib/api";
+import { toDataUrl } from "@/lib/files";
 import { t } from "@/lib/i18n";
 import { useAction, useData } from "@/lib/use";
 import { BusinessData } from "./BusinessData";
-
-const toDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(reader.result as string);
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(file);
-});
 
 function Appearance() {
   const { tenant, can, refresh } = useSession();
