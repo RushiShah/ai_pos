@@ -13,6 +13,9 @@ export type Customer = {
 };
 export type Method = { key: string; name: string; needs_reference: boolean };
 export type TillData = {
+  shift?: { id: string; opened_at: string; opening_float: string } | null;
+  require_shift?: boolean;
+  blind_count?: boolean;
   tenant: { name: string; currency: string; locale: string; timezone: string; minor_units: number; branding: any };
   branch: { id: string; name: string; code: string; address: Record<string, string> };
   register: { id: string; name: string; code: string };

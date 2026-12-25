@@ -62,6 +62,15 @@ def summary(db: Session, shift: Shift) -> dict:
     }
 
 
+def hide_expected(db: Session, shift: Shift, out: dict) -> dict:
+    """While a blind count is still to be made, leave out everything the expected cash could be worked out from."""
+    if shift.closed_at is None and settings.get(db, "pos.blind_count", branch_id=shift.branch_id):
+        out["expected"] = None
+        if "payments" in out:
+            out.update(payments=[], by_cashier=[], sales={**out["sales"], "total": None})
+    return out
+
+
 def report(db: Session, shift: Shift) -> dict:
     """The interim (X) report while open, the closing (Z) report afterwards."""
     cash = lambda v: money(db, shift.tenant_id, v)  # noqa: E731

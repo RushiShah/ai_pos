@@ -25,6 +25,7 @@ const en = {
   "nav.products": "Products",
   "nav.sales": "Sales",
   "nav.customers": "Customers",
+  "nav.shifts": "Shifts",
   "nav.prices": "Price lists",
   "nav.taxes": "Taxes",
   "nav.stock": "Stock",

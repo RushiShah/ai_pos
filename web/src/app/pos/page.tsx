@@ -5,10 +5,12 @@ import { ApiError } from "@/lib/api";
 import type { Staff, TillData } from "@/lib/pos/catalog";
 import { deviceApi } from "@/lib/pos/device";
 import { blocked, syncQueue } from "@/lib/pos/queue";
+import { adopt, PATHS, type OpenShift } from "@/lib/pos/shift";
 import * as store from "@/lib/pos/store";
 import { applyTheme } from "@/lib/theme";
 import { Enrol, type Device } from "./Enrol";
 import { Sell } from "./Sell";
+import { OpenDrawer, ShiftPanel } from "./Shift";
 import { Unlock } from "./Unlock";
 
 const REFRESH_MS = 5 * 60_000;
@@ -31,6 +33,8 @@ export default function Till() {
   const [online, setOnline] = useState(true);
   const [lastContact, setLastContact] = useState("");
   const [stopped, setStopped] = useState("");
+  const [shift, setShift] = useState<OpenShift | null>(null);
+  const [managing, setManaging] = useState(false);
   const running = useRef(false);
   const failures = useRef(0);
   const nextTry = useRef(0);
@@ -38,8 +42,9 @@ export default function Till() {
 
   const count = useCallback(async () => {
     const sales = await store.queue.all();
-    setWaiting(sales.filter((s) => !s.kind).length);
-    setRejected(sales.filter((s) => s.error).map((s) => `${s.body.number ?? "Cancelled basket"}: ${s.error}`));
+    setWaiting(sales.length);
+    setRejected(sales.filter((s) => s.error)
+      .map((s) => `${s.body.number ?? (s.kind === "cancel" ? "Cancelled basket" : "Shift entry")}: ${s.error}`));
   }, []);
 
   /** Send waiting sales and refresh the cached data. Waits longer after each failure unless forced. */
@@ -50,13 +55,17 @@ export default function Till() {
     try {
       let contacted = false; // only a real reply from the server counts as being online
       let ok = await syncQueue(store.queue, async (body, kind) => {
-        await deviceApi(device.token, kind === "cancel" ? "/pos/cancellations" : "/pos/sales", body);
+        await deviceApi(device.token, PATHS[kind ?? "sale"], body);
         contacted = true;
       });
       if (ok && (force || Date.now() - refreshed.current > REFRESH_MS)) {
         try {
           const data = await deviceApi<TillData>(device.token, "/pos/bootstrap");
           await store.put("data", data);
+          const now = adopt(data.shift ?? null, (await store.get<OpenShift | null>("shift")) ?? null,
+            await store.queue.all());
+          await store.put("shift", now);
+          setShift(now);
           await store.put("locks", {});
           refreshed.current = Date.now();
           contacted = true;
@@ -96,6 +105,7 @@ export default function Till() {
       const data = await store.get<TillData>("data");
       setLastContact((await store.get<string>("lastContact")) ?? new Date().toISOString());
       setStopped((await store.get<string>("stopped")) ?? "");
+      setShift((await store.get<OpenShift | null>("shift")) ?? null);
       setState({ device, data });
       await count();
       await sync(true);
@@ -136,6 +146,12 @@ export default function Till() {
 
   const status = `${online ? "Online" : "Offline"} · ${waiting ? `${waiting} waiting to send` : "all sent"}`;
   const stop = stopped || blocked(data.limits, waiting, lastContact);
+  const moved = async (next: OpenShift | null) => {
+    await store.put("shift", next);
+    setShift(next);
+    await count();
+    void sync(true);
+  };
   return (
     <div className="till">
       <header className="row spread no-print">
@@ -146,14 +162,22 @@ export default function Till() {
         <div className="row">
           <span role="status" className={`badge ${online && !waiting ? "good" : "warn"}`}>{status}</span>
           <button type="button" className="secondary" onClick={() => void sync(true)}>Sync now</button>
+          {cashier && shift && <button type="button" className="secondary" onClick={() => setManaging(true)}>Shift</button>}
+          {cashier && !shift && !data.require_shift && <button type="button" className="secondary"
+            onClick={() => setManaging(true)}>Open shift</button>}
           {cashier && <button type="button" className="secondary" onClick={() => setCashier(undefined)}>Lock</button>}
         </div>
       </header>
       {stop && <Problem text={stop} />}
       {rejected.length > 0 && <Problem text={`The server refused: ${rejected.join("; ")}`} />}
+      {managing && cashier && shift && <ShiftPanel data={data} device={state.device} cashier={cashier} shift={shift}
+        onClose={() => setManaging(false)} onQueued={async () => { await count(); void sync(true); }}
+        onClosed={async () => { setManaging(false); await moved(null); }} />}
       {cashier
-        ? <Sell data={data} device={state.device} cashier={cashier} stopped={!!stop} online={online}
-            onSold={async () => { await count(); void sync(); }} sync={() => sync(true)} />
+        ? !shift && (data.require_shift || managing)
+          ? <OpenDrawer data={data} cashier={cashier} onOpened={async (next) => { setManaging(false); await moved(next); }} />
+          : <Sell data={data} device={state.device} cashier={cashier} stopped={!!stop} online={online} shiftId={shift?.id}
+              onSold={async () => { await count(); void sync(); }} sync={() => sync(true)} />
         : <Unlock data={data} onUnlock={setCashier} onForget={waiting ? undefined : async () => {
             await store.erase();
             setState({});

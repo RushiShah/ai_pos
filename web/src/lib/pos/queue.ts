@@ -1,8 +1,8 @@
 /** Sales waiting to reach the server, the offline limits and the unlock PIN. */
 import type { Verifier } from "./catalog";
 
-/** A finished sale, or with kind "cancel" a basket that was thrown away. */
-export type QueuedSale = { id: string; body: any; kind?: "cancel"; error?: string };
+/** A finished sale, or with a kind, something else that happened at the till and must reach the server. */
+export type QueuedSale = { id: string; body: any; kind?: "cancel" | "shift_open" | "cash" | "shift_close"; error?: string };
 export type SaleQueue = {
   all(): Promise<QueuedSale[]>;
   remove(id: string): Promise<unknown>;

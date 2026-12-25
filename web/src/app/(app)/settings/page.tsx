@@ -174,6 +174,41 @@ function PaymentRules() {
   );
 }
 
+function ShiftRules() {
+  const settings = useData("/settings");
+  const action = useAction();
+  const [saved, setSaved] = useState(false);
+  if (settings.error) return <Problem text={settings.error} />;
+  if (!settings.data) return <Loading />;
+  const value = (key: string) =>
+    settings.data.values.find((v: any) => v.key === key && v.scope_type === "tenant")?.value
+    ?? settings.data.definitions.find((d: any) => d.key === key)?.default;
+  return (
+    <form className="card" onSubmit={action.submit(async (_, form) => {
+      setSaved(false);
+      for (const key of ["pos.require_shift", "pos.blind_count"]) {
+        const wanted = form.get(key) === "on";
+        if (wanted !== value(key)) await api(`/settings/${key}`, { method: "PUT", body: { value: wanted } });
+      }
+      await settings.reload();
+      setSaved(true);
+    })}>
+      <h2>Shifts</h2>
+      <label className="check">
+        <input type="checkbox" name="pos.require_shift" defaultChecked={value("pos.require_shift")} />
+        A shift must be open before selling
+      </label>
+      <label className="check">
+        <input type="checkbox" name="pos.blind_count" defaultChecked={value("pos.blind_count")} />
+        Cashiers count before seeing the expected cash
+      </label>
+      {action.error && <Problem text={action.error} />}
+      {saved && <Notice text={t("common.saved")} />}
+      <button disabled={action.busy}>Save shift rules</button>
+    </form>
+  );
+}
+
 export default function Settings() {
   const { can } = useSession();
   return (
@@ -183,6 +218,7 @@ export default function Settings() {
         <Appearance />
         {can("settings.edit") && <SalesRules />}
         {can("settings.edit") && <PaymentRules />}
+        {can("settings.edit") && <ShiftRules />}
         {can("security.administer") && <SecurityRules />}
         {(can("tenant.export") || can("tenant.administer")) && <BusinessData />}
       </div>

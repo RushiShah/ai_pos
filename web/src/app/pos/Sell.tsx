@@ -26,9 +26,9 @@ type Held = Basket & { key: string; at: string };
 const EMPTY: Basket = { items: [], discount: "", name: "", phone: "", note: "", channel: "in_store", fields: {} };
 const CHANNELS: [string, string][] = [["in_store", "In store"], ["phone", "Phone order"], ["delivery", "Delivery"]];
 
-export function Sell({ data, device, cashier, stopped, online: connected, onSold, sync }: {
+export function Sell({ data, device, cashier, stopped, online: connected, shiftId, onSold, sync }: {
   data: TillData; device: Device; cashier: Staff; stopped: boolean; online: boolean;
-  onSold: () => Promise<void>; sync: () => Promise<void>;
+  onSold: () => Promise<void>; sync: () => Promise<void>; shiftId?: string;
 }) {
   const [basket, setBasket] = useState<Basket>(EMPTY);
   const [held, setHeld] = useState<Held[]>([]);
@@ -175,7 +175,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, onSold
           cashier_id: cashier.id, approved_by: approvedBy ?? null, sold_at: at.toISOString(), currency,
           lines: sold.lines, options: sold.options, order_discount: sold.orderDiscount,
           totals: { net: sold.totals.net, taxes: sold.totals.taxes, total: sold.totals.total, payable: sold.totals.payable },
-          tendered: tender.tendered, payments: tender.payments, note: basket.note, channel: basket.channel, customer: who, fields,
+          tendered: tender.tendered, payments: tender.payments, ...(shiftId ? { shift_id: shiftId } : {}), note: basket.note, channel: basket.channel, customer: who, fields,
           document_id: basket.document?.lines.some((l) => sold.lines.some((s) => s.product_id === l.product_id))
             ? basket.document.id : null,
         },

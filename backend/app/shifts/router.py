@@ -16,7 +16,6 @@ from app.core.types import Money
 from app.org.models import Register
 from app.payments.service import lock
 from app.pos import devices
-from app.settings_ import service as settings
 from app.shifts import service
 from app.shifts.models import CashMovement, Shift
 from app.users.models import User
@@ -121,11 +120,14 @@ def till_report(id: UUID, till: devices.Till = Depends(devices.identify)):
         if till.revoked:
             raise AppError(401, "device_revoked", "This till has been switched off by an administrator")
         shift = _mine(db, till, id)
-        out = service.report(db, shift)
-        if shift.closed_at is None and settings.get(db, "pos.blind_count", branch_id=shift.branch_id):
-            # the cashier counts before being told what should be there
-            out.update(expected=None, payments=[])
+        return service.hide_expected(db, shift, service.report(db, shift))
+
+
+def _for_viewer(db, ctx, shift: Shift, out: dict) -> dict:
+    """Someone who may sign the shift off may look before the count; the cashier may not."""
+    if access.can(db, ctx, "shifts.approve", access.Scope("branch", shift.branch_id)):
         return out
+    return service.hide_expected(db, shift, out)
 
 
 def _visible(db, ctx, id: UUID, permission: str = "shifts.view") -> Shift:
@@ -144,12 +146,14 @@ def shifts(ctx: CurrentCtx, db: Db):
         if not allowed:
             raise AppError(403, "forbidden", "You do not have permission to do this")
         query = query.where(Shift.branch_id.in_(allowed))
-    return [service.summary(db, s) for s in db.scalars(query.order_by(Shift.opened_at.desc()).limit(200))]
+    return [_for_viewer(db, ctx, s, service.summary(db, s))
+            for s in db.scalars(query.order_by(Shift.opened_at.desc()).limit(200))]
 
 
 @router.get("/shifts/{id}")
 def one(id: UUID, ctx: CurrentCtx, db: Db):
-    return service.report(db, _visible(db, ctx, id))
+    shift = _visible(db, ctx, id)
+    return _for_viewer(db, ctx, shift, service.report(db, shift))
 
 
 @router.post("/shifts/{id}/close")

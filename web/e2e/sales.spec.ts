@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { checkPage, clearLimits, emailedLink, PASSWORD, signIn, signUp, unique } from "./helpers";
+import { checkPage, clearLimits, emailedLink, openShift, PASSWORD, signIn, signUp, unique } from "./helpers";
 
 test.beforeEach(clearLimits);
 
@@ -71,6 +71,7 @@ test("customers, approval, quote, order, cancel log and invoice", async ({ page,
   await page.getByLabel("Cashier").selectOption({ label: "Cathy Cashier" });
   await page.getByLabel("Till PIN").fill("111222");
   await page.getByRole("button", { name: "Unlock" }).click();
+  await openShift(page);
 
   const receipt = page.getByRole("region", { name: "Receipt" });
   const quickKey = page.getByRole("group", { name: "Quick keys" }).getByRole("button", { name: /Lamp/ });

@@ -148,3 +148,15 @@ def test_another_business_cannot_see_or_close_a_shift(signup, app):
     other_till = enrol(other, app)
     assert other.get(f"{API}/shifts/{shift}").status_code == 404
     assert close(other_till, other, shift, "0").status_code == 404
+
+
+def test_blind_counting_cannot_be_got_around(signup, app, member):
+    owner, item, till = shop(signup, app)
+    shift = open_shift(till, owner)
+    submit(till, sale(till, owner, item, shift_id=shift))
+    x = till.get(f"{API}/pos/shifts/{shift}").json()
+    assert x["sales"] == {"count": 1, "total": None} and x["by_cashier"] == []
+    cashier = member(owner, "c@a.com", role="Cashier")
+    assert cashier.get(f"{API}/shifts/{shift}").json()["expected"] is None
+    assert cashier.get(f"{API}/shifts").json()[0]["expected"] is None
+    assert owner.get(f"{API}/shifts/{shift}").json()["expected"] == "600.00"  # who signs off may look

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkPage, clearLimits, PASSWORD, signIn, signUp } from "./helpers";
+import { checkPage, clearLimits, openShift, PASSWORD, signIn, signUp } from "./helpers";
 
 test.beforeEach(clearLimits);
 
@@ -43,6 +43,7 @@ test("enrol a till, sell by barcode online, then offline after a reload, then sy
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByText("That PIN is not right.")).toBeVisible();
   await unlock();
+  await openShift(page);
 
   // keyboard only: scan, pay, complete
   const sell = async (quantity: number) => {

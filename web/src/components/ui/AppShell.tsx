@@ -22,6 +22,7 @@ export const useSession = () => useContext(SessionContext)!;
 const NAV: [string, Key, string?][] = [
   ["/", "nav.home"],
   ["/sales", "nav.sales", "sales.view"],
+  ["/shifts", "nav.shifts", "shifts.view"],
   ["/customers", "nav.customers", "customers.view"],
   ["/products", "nav.products", "products.view"],
   ["/prices", "nav.prices", "products.view"],

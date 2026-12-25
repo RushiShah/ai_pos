@@ -4,7 +4,7 @@ Requirements: [requirements.md](requirements.md). Design: [docs/superpowers/spec
 
 **Built so far: the foundation (piece 1 of 9) and the sales path (piece 2):** catalog, prices, taxes, stock,
 customers, a till that works offline, manager approval, quotes, sales orders, invoices and a cancel log.
-Of piece 3, payments are built. Shifts, cash management, returns and hardware support are not built yet.
+Of piece 3, payments, shifts and cash management are built. Returns and hardware support are not built yet.
 
 ## Run it (Windows PowerShell)
 
@@ -53,6 +53,16 @@ reference, and each method's fee in percent. A sale can be split between methods
   Take the rest under **Unpaid sales** on the till, or on the sale under **Sales**.
 - Sales orders can take a deposit. An order with a deposit cannot be cancelled until refunds are built.
 - **Sales → Payments** totals what was received by method, with fees.
+
+## Shifts and cash
+
+- The till asks for the opening float before the first sale (**Settings → Shifts** turns this off).
+- **Shift** on the till records cash in, cash out, paid in, paid out and opening the drawer without a sale,
+  shows the interim report, and closes the shift with the counted cash. All of it works without a connection.
+- By default cashiers count before seeing what should be there.
+- **Shifts** in the back office shows each closing report. Someone who may approve shifts signs it off; a
+  difference needs an explanation. They can also close a shift whose till is lost or broken.
+- A sale that arrives after its shift closed is added, and the report shows both expected figures.
 
 Offline use needs the production build (`npm run build; npm start`) and either `localhost` or HTTPS.
 A till stops selling after 72 hours offline or 500 unsent sales (`pos.offline_max_hours`, `pos.offline_max_sales`).

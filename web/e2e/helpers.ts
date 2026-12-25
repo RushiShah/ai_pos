@@ -39,6 +39,13 @@ export async function emailedLink(page: Page, to: string): Promise<string> {
   return link.replace("http://localhost:3000", "");
 }
 
+/** A till asks for an opening float before the first sale. */
+export async function openShift(page: Page, float = "0") {
+  await page.getByLabel("Opening float").fill(float);
+  await page.getByRole("button", { name: "Open shift" }).click();
+  await expect(page.getByLabel("Scan or search (F2)")).toBeVisible();
+}
+
 /** No serious accessibility problems, and nothing forces sideways scrolling on a phone. */
 export async function checkPage(page: Page) {
   await page.waitForLoadState("networkidle");

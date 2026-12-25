@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkPage, clearLimits, PASSWORD, signIn, signUp } from "./helpers";
+import { checkPage, clearLimits, openShift, PASSWORD, signIn, signUp } from "./helpers";
 
 test.beforeEach(clearLimits);
 
@@ -38,6 +38,7 @@ test("split, terminal, gift card, balance and offline cash only", async ({ page,
     await page.getByRole("button", { name: "Unlock" }).click();
   };
   await unlock();
+  await openShift(page);
   const receipt = page.getByRole("region", { name: "Receipt" });
   const scan = async () => {
     await page.getByLabel("Scan or search (F2)").fill("111");
