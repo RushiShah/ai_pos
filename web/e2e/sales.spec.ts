@@ -15,8 +15,8 @@ test("customers, approval, quote, order, cancel log and invoice", async ({ page,
 
   await nav("Settings");
   await page.getByLabel("Extra sale fields").fill("Table");
-  await page.getByLabel("Sales orders").selectOption("on");
-  await page.getByLabel("Invoices").selectOption("on");
+  await page.getByLabel("Sales orders", { exact: true }).selectOption("on");
+  await page.getByLabel("Invoices", { exact: true }).selectOption("on");
   await page.getByRole("button", { name: "Save sales rules" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await checkPage(page);
