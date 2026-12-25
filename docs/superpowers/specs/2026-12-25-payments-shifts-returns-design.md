@@ -1,6 +1,6 @@
 # Sub-project 3 design: payments, shifts, returns and hardware
 
-Date: 2026-12-25. Parent: [platform design](2026-12-24-platform-design.md). Status: **waiting for approval**.
+Date: 2026-12-25. Parent: [platform design](2026-12-24-platform-design.md). Status: approved 2026-12-25, including the four listed choices.
 
 ## Intent
 
