@@ -8,13 +8,14 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.reference import minor_units
-from app.payments.models import Authorisation, GiftCard, Payment, ValueEntry
+from app.payments.models import Authorisation, GiftCard, Payment, Refund, ValueEntry
+from app.returns.models import Return
 from app.settings_ import registry, service as settings
 from app.tenants.models import Tenant
 
 NAMES = {"cash": "Cash", "card": "Card", "qr": "QR / UPI", "bank": "Bank transfer", "gift_card": "Gift card",
-         "credit": "Customer credit", "terminal": "Card terminal (simulated)"}
-AUTHORISED = ("terminal", "gift_card", "credit")
+         "credit": "Customer credit", "terminal": "Card terminal (simulated)", "exchange": "Exchange"}
+AUTHORISED = ("terminal", "gift_card", "credit", "exchange")
 
 
 def _check_names(db, ctx, value: list[str]) -> None:
@@ -49,7 +50,8 @@ def methods(db: Session, branch_id) -> list[dict]:
 
 
 def enabled(db: Session, branch_id, method: str) -> bool:
-    return method in settings.get(db, "payments.methods", branch_id=branch_id)
+    # an exchange is only ever created by the server, out of a return
+    return method == "exchange" or method in settings.get(db, "payments.methods", branch_id=branch_id)
 
 
 def lock(db: Session, id) -> None:
@@ -85,6 +87,21 @@ def paid_by_sale(db: Session, sale_ids: list) -> dict:
     rows = db.execute(select(Payment.sale_id, func.sum(Payment.amount))
                       .where(Payment.sale_id.in_(sale_ids)).group_by(Payment.sale_id))
     return dict(rows.all())
+
+
+def covered_by_sale(db: Session, sale_ids: list) -> dict:
+    """How much of each sale is settled: money in, less money back, plus the value of goods returned."""
+    covered = {id: Decimal(0) for id in sale_ids}
+    for model, value, sign in ((Payment, Payment.amount, 1), (Refund, Refund.amount, -1), (Return, Return.total, 1)):
+        rows = db.execute(select(model.sale_id, func.sum(value)).where(model.sale_id.in_(sale_ids))
+                          .group_by(model.sale_id))
+        for id, total in rows:
+            covered[id] += sign * total
+    return covered
+
+
+def owed(db: Session, sale) -> Decimal:
+    return max(sale.total - covered_by_sale(db, [sale.id])[sale.id], Decimal(0))
 
 
 def attach_deposits(db: Session, document_id: UUID, sale_id: UUID) -> None:

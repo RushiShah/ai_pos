@@ -35,6 +35,7 @@ class Warehouse(TenantMixin, Archivable, Base):
     __tablename__ = "warehouses"
     branch_id: Mapped[UUID]
     name: Mapped[str]
+    purpose: Mapped[str] = mapped_column(default="sellable")  # or "quarantine": never sold from
 
 
 class Register(TenantMixin, Archivable, Base):

@@ -48,7 +48,7 @@ def _fractions(components) -> list[tuple[str, Fraction]]:
     return out
 
 
-def _share(amount: Decimal, weights: list[Decimal], unit: Decimal) -> list[Decimal]:
+def share(amount: Decimal, weights: list[Decimal], unit: Decimal) -> list[Decimal]:
     """Split an amount in proportion to the weights so the parts add up exactly."""
     total = sum(weights)
     if not total:
@@ -78,7 +78,7 @@ def calculate(lines, *, inclusive: bool, rounding: str, level: str, minor_units:
     order_discount = money(order_discount)
     if order_discount > sum(amounts):
         raise ValueError("The discount cannot be larger than the sale")
-    amounts = [a - d for a, d in zip(amounts, _share(order_discount, amounts, unit))]
+    amounts = [a - d for a, d in zip(amounts, share(order_discount, amounts, unit))]
 
     out, exact_taxes = [], {}
     for line, amount in zip(lines, amounts):

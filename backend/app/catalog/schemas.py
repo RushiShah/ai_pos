@@ -25,6 +25,7 @@ class ProductIn(BaseModel):
     sku: Code | None = None
     internal_ref: Code | None = None
     quick_key: bool = False
+    returnable: bool = True
     barcodes: list[Code] = Field([], max_length=20)
     category_id: UUID | None = None
     brand_id: UUID | None = None

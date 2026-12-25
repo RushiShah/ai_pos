@@ -238,7 +238,8 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
                 shift_id=shift.id if shift else None)
 
     warehouse = db.scalar(select(Warehouse).where(Warehouse.branch_id == register.branch_id,
-                                                  Warehouse.archived_at.is_(None)).order_by(Warehouse.id).limit(1))
+                                                  Warehouse.archived_at.is_(None),
+                                                  Warehouse.purpose == "sellable").order_by(Warehouse.id).limit(1))
     short = False
     for product, quantity in _deductions(db, data, products):
         quantity = quantity.quantize(Decimal("0.001"))

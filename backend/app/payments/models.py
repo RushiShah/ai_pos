@@ -25,6 +25,21 @@ class Payment(TenantMixin, Base):
     shift_id: Mapped[UUID | None]  # the drawer it went into
 
 
+class Refund(TenantMixin, Base):
+    """Money given back. Never rewritten."""
+    __tablename__ = "refunds"
+    branch_id: Mapped[UUID]
+    register_id: Mapped[UUID | None]
+    shift_id: Mapped[UUID | None]
+    made_by: Mapped[UUID]
+    method: Mapped[str]
+    amount: Mapped[Decimal] = mapped_column(Money)
+    reference: Mapped[str] = mapped_column(default="")
+    return_id: Mapped[UUID | None]
+    document_id: Mapped[UUID | None]  # a deposit given back
+    sale_id: Mapped[UUID | None]  # the sale it was paid on
+
+
 class Authorisation(TenantMixin, Base):
     """A payment that must be confirmed before a sale completes."""
     __tablename__ = "authorisations"

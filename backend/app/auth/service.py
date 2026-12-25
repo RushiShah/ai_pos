@@ -198,5 +198,13 @@ def set_till_pin(db: Session, ctx, pin: str, password: str) -> None:
                  entity_type="user", entity_id=ctx.user_id, ip=ctx.ip)
 
 
+def check_till_pin(db: Session, user_id: UUID, pin: str) -> bool:
+    stored = till_verifier(db, user_id)
+    if not stored:
+        return False
+    derived = hashlib.pbkdf2_hmac("sha256", pin.encode(), base64.b64decode(stored["salt"]), stored["iterations"])
+    return secrets.compare_digest(derived, base64.b64decode(stored["hash"]))
+
+
 def till_verifier(db: Session, user_id: UUID) -> dict | None:
     return db.get(Identity, user_id).till_pin

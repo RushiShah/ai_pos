@@ -49,6 +49,7 @@ class Product(TenantMixin, Base):
     min_price: Mapped[Decimal | None] = mapped_column(Money)
     max_price: Mapped[Decimal | None] = mapped_column(Money)
     quick_key: Mapped[bool] = mapped_column(default=False)
+    returnable: Mapped[bool] = mapped_column(default=True)
     track_stock: Mapped[bool]
     unavailable_branch_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), default=list)
     image_type: Mapped[str | None]

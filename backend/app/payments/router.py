@@ -15,7 +15,7 @@ from app.core.errors import AppError, not_found
 from app.customers.models import Customer
 from app.org.models import Register
 from app.payments import service
-from app.payments.models import Authorisation, GiftCard, Payment
+from app.payments.models import Authorisation, GiftCard, Payment, Refund
 from app.pos import devices
 from app.sales import ingest
 from app.tenants.models import Tenant
@@ -186,20 +186,28 @@ def report(ctx: CurrentCtx, db: Db, from_date: date | None = None, to_date: date
     allowed = access.allowed_ids(db, ctx, "payments.view", "branch")
     if allowed == set():
         raise AppError(403, "forbidden", "You do not have permission to do this")
-    query = select(Payment).order_by(Payment.created_at.desc())
-    if allowed is not None:
-        query = query.where(Payment.branch_id.in_(allowed))
     zone = ZoneInfo(db.get(Tenant, ctx.tenant_id).timezone)
     totals, items = {}, []
-    for p in db.scalars(query.limit(5000)):
-        day = p.created_at.astimezone(zone).date()
-        if (from_date and day < from_date) or (to_date and day > to_date):
-            continue
-        count, amount, fee = totals.get((day, p.method), (0, Decimal(0), Decimal(0)))
-        totals[day, p.method] = (count + 1, amount + p.amount, fee + p.fee)
+
+    def rows(model):
+        query = select(model).order_by(model.created_at.desc())
+        if allowed is not None:
+            query = query.where(model.branch_id.in_(allowed))
+        for row in db.scalars(query.limit(5000)):
+            day = row.created_at.astimezone(zone).date()
+            if not (from_date and day < from_date) and not (to_date and day > to_date):
+                yield day, row
+
+    for day, p in rows(Payment):
+        count, amount, fee, back = totals.get((day, p.method), (0, Decimal(0), Decimal(0), Decimal(0)))
+        totals[day, p.method] = (count + 1, amount + p.amount, fee + p.fee, back)
         items.append({"id": p.id, "at": p.created_at, "method": p.method,
                       "amount": service.money(db, ctx.tenant_id, p.amount), "reference": p.reference})
-    return {"rows": [{"day": day, "method": method, "count": count, "amount": service.money(db, ctx.tenant_id, amount),
-                      "fee": service.money(db, ctx.tenant_id, fee)}
-                     for (day, method), (count, amount, fee) in sorted(totals.items(), reverse=True)],
+    for day, r in rows(Refund):
+        count, amount, fee, back = totals.get((day, r.method), (0, Decimal(0), Decimal(0), Decimal(0)))
+        totals[day, r.method] = (count, amount, fee, back + r.amount)
+    cash = lambda value: service.money(db, ctx.tenant_id, value)  # noqa: E731
+    return {"rows": [{"day": day, "method": method, "count": count, "amount": cash(amount), "fee": cash(fee),
+                      "refunded": cash(back)}
+                     for (day, method), (count, amount, fee, back) in sorted(totals.items(), reverse=True)],
             "items": items}

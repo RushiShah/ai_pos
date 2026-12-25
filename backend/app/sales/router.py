@@ -14,10 +14,12 @@ from app.core.db import session_scope
 from app.core.errors import AppError, not_found
 from app.payments import service as payments
 from app.org.models import Register
-from app.payments.models import Payment
+from app.payments.models import Payment, Refund
 from app.payments.router import Received, TillReceived, till_guard
 from app.pos import devices
 from app.providers import registry
+from app.returns.models import Return
+from app.returns.service import history
 from app.sales import ingest
 from app.sales.models import Invoice, Sale, SaleNote
 from app.sales.schemas import SaleIn
@@ -47,9 +49,9 @@ def submit(data: SaleIn, till: devices.Till = Depends(devices.identify)):
     return result
 
 
-def _summary(db, s: Sale, paid: Decimal | None = None) -> dict:
-    paid = payments.paid(db, sale_id=s.id) if paid is None else paid
-    return {"balance": payments.money(db, s.tenant_id, max(s.total - paid, Decimal(0))),
+def _summary(db, s: Sale, covered: Decimal | None = None) -> dict:
+    covered = payments.covered_by_sale(db, [s.id])[s.id] if covered is None else covered
+    return {"balance": payments.money(db, s.tenant_id, max(s.total - covered, Decimal(0))),
             "cashier": db.get(User, s.cashier_id).name,
             "id": s.id, "number": s.number, "sold_at": s.sold_at, "total": str(s.total), "currency": s.currency,
             "branch_id": s.branch_id, "customer_id": s.customer_id, "customer": (s.payload["customer"] or {}).get("name") or None, "cashier_id": s.cashier_id, "flags": s.flags}
@@ -61,6 +63,15 @@ def _get(db, ctx, id: UUID, permission: str = "sales.view") -> Sale:
         raise not_found()
     access.require(db, ctx, permission, access.Scope("branch", sale.branch_id))
     return sale
+
+
+def _unpaid():
+    def total_of(model, column):
+        return (select(func.coalesce(func.sum(column), 0)).where(model.sale_id == Sale.id)
+                .correlate(Sale).scalar_subquery())
+
+    return Sale.total > (total_of(Payment, Payment.amount) - total_of(Refund, Refund.amount)
+                         + total_of(Return, Return.total))
 
 
 @router.get("/sales")
@@ -76,12 +87,10 @@ def sales(ctx: CurrentCtx, db: Db, flagged: bool = False, unpaid: bool = False):
         resolved = exists().where(SaleNote.sale_id == Sale.id, SaleNote.kind == "resolved")
         query = query.where((func.cardinality(Sale.flags) > 0) | conflicted, ~resolved)
     if unpaid:
-        total = (select(func.coalesce(func.sum(Payment.amount), 0)).where(Payment.sale_id == Sale.id)
-                 .correlate(Sale).scalar_subquery())
-        query = query.where(Sale.total > total)
+        query = query.where(_unpaid())
     rows = db.scalars(query.order_by(Sale.sold_at.desc()).limit(500)).all()
-    paid = payments.paid_by_sale(db, [s.id for s in rows])
-    return [_summary(db, s, paid.get(s.id, Decimal(0))) for s in rows]
+    covered = payments.covered_by_sale(db, [s.id for s in rows])
+    return [_summary(db, s, covered[s.id]) for s in rows]
 
 
 @router.get("/sales/{id}")
@@ -98,6 +107,7 @@ def one(id: UUID, ctx: CurrentCtx, db: Db):
                          for p in db.scalars(select(Payment).where(Payment.sale_id == id)
                                              .order_by(Payment.created_at, Payment.id))],
             "methods": [m for m in payments.methods(db, sale.branch_id) if m["key"] not in payments.AUTHORISED],
+            "returns": history(db, sale),
             "can_invoice": settings.get(db, "sales.invoices_enabled"),
             "conflicts": sum(n.kind == "conflict" for n in notes),
             "resolutions": [n.detail["note"] for n in notes if n.kind == "resolved"]}
@@ -170,7 +180,7 @@ def _collect(db, sale: Sale, data, *, received_by, register_id=None) -> dict:
     if not db.scalar(select(Payment.id).where(Payment.id == data.id)):
         if data.method in payments.AUTHORISED or not payments.enabled(db, sale.branch_id, data.method):
             raise AppError(422, "validation_error", "That payment method cannot be used here")
-        if data.amount > sale.total - payments.paid(db, sale_id=sale.id):
+        if data.amount > payments.owed(db, sale):
             raise AppError(422, "validation_error", "That is more than is owed")
         payments.receive(db, sale.tenant_id, id=data.id, method=data.method, amount=data.amount,
                          reference=data.reference, branch_id=sale.branch_id, register_id=register_id,
@@ -193,9 +203,7 @@ def balances(till: devices.Till = Depends(devices.identify)):
         if till.revoked:
             raise AppError(401, "device_revoked", "This till has been switched off by an administrator")
         branch_id = db.get(Register, till.register_id).branch_id
-        total = (select(func.coalesce(func.sum(Payment.amount), 0)).where(Payment.sale_id == Sale.id)
-                 .correlate(Sale).scalar_subquery())
-        rows = db.scalars(select(Sale).where(Sale.branch_id == branch_id, Sale.total > total)
+        rows = db.scalars(select(Sale).where(Sale.branch_id == branch_id, _unpaid())
                           .order_by(Sale.sold_at.desc()).limit(200))
         return [_summary(db, s) for s in rows]
 

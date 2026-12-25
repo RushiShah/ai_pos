@@ -15,7 +15,7 @@ from app.stock.models import StockMovement
 registry.define("inventory.allow_negative", bool, False, ["tenant"])
 
 # which way each kind moves stock; adjust keeps the sign it is given
-DIRECTION = {"receive": 1, "damage": -1, "write_off": -1, "sell": -1, "adjust": 0}
+DIRECTION = {"receive": 1, "return": 1, "damage": -1, "write_off": -1, "sell": -1, "adjust": 0}
 
 
 def on_hand(db: Session, product_id: UUID, warehouse_id: UUID) -> Decimal:

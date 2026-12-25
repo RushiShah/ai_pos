@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.org.models import Branch, Register
-from app.payments.models import Payment
+from app.payments.models import Payment, Refund
 from app.payments.service import money
 from app.sales.models import Sale
 from app.settings_ import registry, service as settings
@@ -33,7 +33,9 @@ def _cash(db: Session, shift: Shift) -> Decimal:
                       .where(Payment.shift_id == shift.id, Payment.method == "cash"))
     moved = db.execute(select(CashMovement.kind, func.sum(CashMovement.amount))
                        .where(CashMovement.shift_id == shift.id).group_by(CashMovement.kind))
-    return shift.opening_float + taken + sum((SIGNS[kind] * total for kind, total in moved), Decimal(0))
+    refunded = db.scalar(select(func.coalesce(func.sum(Refund.amount), 0))
+                         .where(Refund.shift_id == shift.id, Refund.method == "cash"))
+    return shift.opening_float + taken - refunded + sum((SIGNS[kind] * total for kind, total in moved), Decimal(0))
 
 
 def close(db: Session, shift: Shift, *, by: UUID, at, counted: Decimal, note: str) -> None:
@@ -67,7 +69,7 @@ def hide_expected(db: Session, shift: Shift, out: dict) -> dict:
     if shift.closed_at is None and settings.get(db, "pos.blind_count", branch_id=shift.branch_id):
         out["expected"] = None
         if "payments" in out:
-            out.update(payments=[], by_cashier=[], sales={**out["sales"], "total": None})
+            out.update(payments=[], refunds=[], by_cashier=[], sales={**out["sales"], "total": None})
     return out
 
 
@@ -76,6 +78,8 @@ def report(db: Session, shift: Shift) -> dict:
     cash = lambda v: money(db, shift.tenant_id, v)  # noqa: E731
     by_method = db.execute(select(Payment.method, func.sum(Payment.amount), func.count())
                            .where(Payment.shift_id == shift.id).group_by(Payment.method).order_by(Payment.method))
+    refunds = db.execute(select(Refund.method, func.sum(Refund.amount), func.count())
+                         .where(Refund.shift_id == shift.id).group_by(Refund.method).order_by(Refund.method))
     by_cashier = db.execute(select(User.name, func.count(), func.sum(Sale.total))
                             .join(User, User.id == Sale.cashier_id).where(Sale.shift_id == shift.id)
                             .group_by(User.id, User.name).order_by(User.name)).all()
@@ -85,6 +89,7 @@ def report(db: Session, shift: Shift) -> dict:
     return {
         **summary(db, shift),
         "payments": [{"method": m, "amount": cash(a), "count": c} for m, a, c in by_method],
+        "refunds": [{"method": m, "amount": cash(a), "count": c} for m, a, c in refunds],
         "sales": {"count": sum(c for _, c, _ in by_cashier),
                   "total": cash(sum((t for _, _, t in by_cashier), Decimal(0)))},
         "by_cashier": [{"name": n, "count": c, "total": cash(t)} for n, c, t in by_cashier],
