@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
   "fastapi", "uvicorn", "sqlalchemy>=2", "psycopg[binary]", "alembic",
-  "pydantic[email]", "argon2-cffi", "redis", "pyotp", "tzdata",
+  "pydantic[email]", "argon2-cffi", "redis", "pyotp", "tzdata", "boto3",
 ]
 [project.optional-dependencies]
 dev = ["pytest", "httpx2"]

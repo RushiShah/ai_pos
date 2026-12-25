@@ -107,6 +107,7 @@ def run(today: date | None = None) -> int:
     for tenant_id in tenants():
         try:
             total += subscriptions.renew(tenant_id)
+            subscriptions.warn(tenant_id)
             total += send_reports(tenant_id, today)
             total += send_reminders(tenant_id, today)
             warn_of_stock(tenant_id, today)

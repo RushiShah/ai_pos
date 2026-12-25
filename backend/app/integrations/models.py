@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import ARRAY, BigInteger, DateTime, Text
@@ -41,3 +41,19 @@ class Delivery(TenantMixin, Base):
     next_at: Mapped[datetime] = mapped_column(When)
     response_code: Mapped[int | None]
     error: Mapped[str]
+
+
+class Idempotent(TenantMixin, Base):
+    """The answer already given to a request, so a repeat gets it again instead of acting twice."""
+    __tablename__ = "api_idempotency"
+    key_id: Mapped[UUID]
+    idempotency_key: Mapped[str]
+    request_hash: Mapped[str]
+    response: Mapped[dict] = mapped_column(JSONB)
+
+
+class ApiUsage(TenantMixin, Base):
+    __tablename__ = "api_usage"
+    key_id: Mapped[UUID]
+    day: Mapped[date]
+    calls: Mapped[int]

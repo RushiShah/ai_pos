@@ -45,3 +45,17 @@ class SupportGrant(TenantMixin, Base):
     reason: Mapped[str]
     expires_at: Mapped[datetime] = mapped_column(When)
     revoked_at: Mapped[datetime | None] = mapped_column(When)
+
+
+class Ticket(TenantMixin, Base):
+    __tablename__ = "support_tickets"
+    subject: Mapped[str]
+    status: Mapped[str]
+    opened_by: Mapped[UUID]
+    messages: Mapped[list] = mapped_column(JSONB)
+
+
+class PlatformSetting(Base):
+    __tablename__ = "platform_settings"
+    key: Mapped[str] = mapped_column(primary_key=True)
+    value: Mapped[str]

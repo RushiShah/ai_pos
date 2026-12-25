@@ -1,12 +1,15 @@
 """Keys and webhooks for other systems, and the public API they use."""
 import hashlib
 import secrets
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.platform import flags
 from app.access import service as access
@@ -14,13 +17,16 @@ from app.auth.deps import CurrentCtx, Db
 from app.auth.schemas import Name
 from app.catalog import pricing
 from app.catalog.models import Product
-from app.core import ratelimit
+from app.core import breaker, ratelimit
 from app.core.db import session_scope
 from app.core.errors import AppError, not_found
+from app.core.ids import new_id
 from app.core.model import now
 from app.integrations import webhooks
-from app.integrations.models import ApiKey, Delivery, Webhook
+from app.integrations.models import ApiKey, ApiUsage, Delivery, Idempotent, Webhook
 from app.modules import billing, common
+from app.notify import service as notify
+from app.notify.models import Message
 from app.orders import service as orders
 from app.orders.models import Channel, Order
 from app.org.models import Branch
@@ -91,6 +97,47 @@ def revoke(id: UUID, ctx: CurrentCtx, db: Db):
     row.revoked_at = row.revoked_at or now()
     common.record(db, ctx, "api_key.revoke", "api_key", id)
     return _key(row)
+
+
+@router.get("/api-keys/{id}/usage")
+def usage(id: UUID, ctx: CurrentCtx, db: Db):
+    access.require(db, ctx, "security.administer")
+    return [{"day": u.day, "calls": u.calls} for u in db.scalars(
+        select(ApiUsage).where(ApiUsage.key_id == id).order_by(ApiUsage.day.desc()).limit(90))]
+
+
+# --- what could not be delivered ---
+
+@router.get("/dead-letters")
+def dead_letters(ctx: CurrentCtx, db: Db):
+    access.require(db, ctx, "security.administer")
+    urls = {h.id: h.url for h in db.scalars(select(Webhook))}
+    hooks = [{"kind": "webhook", "id": d.id, "to": urls.get(d.webhook_id, "(removed)"), "what": d.event,
+              "error": d.error, "attempts": d.attempts, "at": d.created_at}
+             for d in db.scalars(select(Delivery).where(Delivery.status == "failed")
+                                 .order_by(Delivery.created_at.desc()).limit(200))]
+    messages = [{"kind": "message", "id": m.id, "to": m.recipient, "what": m.subject, "error": m.error,
+                 "attempts": m.attempts, "at": m.created_at}
+                for m in db.scalars(select(Message).where(Message.status == "failed")
+                                    .order_by(Message.created_at.desc()).limit(200))]
+    return hooks + messages
+
+
+@router.post("/dead-letters/{kind}/{id}/retry")
+def retry_dead(kind: Literal["webhook", "message"], id: UUID, ctx: CurrentCtx, db: Db):
+    access.require(db, ctx, "security.administer")
+    row = db.get(Delivery if kind == "webhook" else Message, id, with_for_update=True)
+    if row is None or row.status != "failed":
+        raise not_found()
+    row.attempts = 0
+    if kind == "webhook":
+        breaker.reset(f"webhook:{row.webhook_id}")
+        row.status, row.next_at = "pending", now()
+    else:
+        breaker.reset(f"provider:{row.channel}")
+        notify.attempt(row)
+    common.record(db, ctx, "dead_letter.retry", kind, id)
+    return {"ok": True}
 
 
 def _hook(h: Webhook) -> dict:
@@ -176,6 +223,10 @@ def caller(*wanted: str):
                 raise refused
             flags.require(db, "public_api")
             key.calls, key.last_used_at = key.calls + 1, now()
+            db.execute(insert(ApiUsage).values(id=new_id(), created_at=now(), tenant_id=tenant_id, key_id=key.id,
+                                               day=date.today(), calls=1)
+                       .on_conflict_do_update(index_elements=["tenant_id", "key_id", "day"],
+                                              set_={"calls": ApiUsage.calls + 1}))
             limit = settings.get(db, "api.requests_per_minute")
             out = Caller(tenant_id, key.id, key.created_by, key.sandbox)
             scopes = list(key.scopes)
@@ -207,10 +258,25 @@ def _branch_ids(db) -> list[UUID]:
 
 
 @router.post("/public/orders", status_code=201)
-def public_order(data: orders.OrderIn, who: Caller = caller("orders:write")):
+def public_order(data: orders.OrderIn, who: Caller = caller("orders:write"),
+                 idempotency_key: Annotated[str, Header(max_length=100)] = ""):
+    """Send an `Idempotency-Key` header to make a retry safe: the first answer is given again."""
+    digest = _digest(data.model_dump_json())
     with session_scope(who.tenant_id) as db:
+        if idempotency_key:
+            common.lock(db, f"idem:{who.key_id}:{idempotency_key}")  # two retries at once place one order
+            before = db.scalar(select(Idempotent).where(Idempotent.key_id == who.key_id,
+                                                        Idempotent.idempotency_key == idempotency_key))
+            if before:
+                if before.request_hash != digest:
+                    raise AppError(409, "idempotency_mismatch", "That Idempotency-Key was used for a different order")
+                return before.response
         order = orders.create(db, who.tenant_id, who.user_id, data, test=who.sandbox)
-        return orders.show(db, order)
+        out = jsonable_encoder(orders.show(db, order))
+        if idempotency_key:
+            db.add(Idempotent(tenant_id=who.tenant_id, key_id=who.key_id, idempotency_key=idempotency_key,
+                              request_hash=digest, response=out))
+        return out
 
 
 @router.get("/public/orders/{id}")

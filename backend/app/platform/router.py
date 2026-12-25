@@ -1,5 +1,6 @@
 """The operator's console, and the owner's say over when the operator may look."""
 import hashlib
+import os
 import secrets
 from datetime import timedelta
 from decimal import Decimal
@@ -16,7 +17,7 @@ from app.audit import service as audit
 from app.audit.models import AuditEvent
 from app.auth import passwords
 from app.auth.deps import SAFE_METHODS, CurrentCtx, Db, client_ip
-from app.core import ratelimit
+from app.core import monitoring, ratelimit
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.errors import AppError, not_found
@@ -24,7 +25,7 @@ from app.core.model import now
 from app.integrations.models import Delivery
 from app.notify.models import Message
 from app.platform import flags
-from app.platform.models import Admin, AdminSession, Flag, PlatformEvent, SupportGrant
+from app.platform.models import Admin, AdminSession, Flag, PlatformEvent, PlatformSetting, SupportGrant, Ticket
 from app.sales.models import Sale
 from app.subscriptions import service as subscriptions
 from app.subscriptions.models import PlanOverride
@@ -254,7 +255,126 @@ def health(admin: Admin = Operator):
         with session_scope(tenant_id) as db:
             waiting += db.scalar(select(func.count(Delivery.id)).where(Delivery.status.in_(("pending", "retrying"))))
             failed += db.scalar(select(func.count(Message.id)).where(Message.status == "failed"))
-    return out | {"businesses": len(ids), "webhooks_waiting": waiting, "messages_failed": failed}
+    return out | {"businesses": len(ids), "webhooks_waiting": waiting, "messages_failed": failed,
+                  "recent_errors": monitoring.recent()}
+
+
+# --- settings every business sees ---
+
+SETTINGS = ("support_email", "announcement")
+
+
+class PlatformSettings(BaseModel):
+    support_email: str | None = Field(None, max_length=200)
+    announcement: str | None = Field(None, max_length=500)
+
+
+def _settings(db) -> dict:
+    stored = {s.key: s.value for s in db.scalars(select(PlatformSetting))}
+    return {key: stored.get(key, "") for key in SETTINGS}
+
+
+@router.get("/platform/settings")
+def get_settings(admin: Admin = Operator):
+    simulated = lambda name: "simulated" if name == "mock" else name  # noqa: E731
+    with session_scope() as db:
+        return _settings(db) | {"providers": {
+            "payments": simulated(settings.payment_provider), "tax": simulated(settings.tax_provider),
+            "email": "simulated", "sms": "simulated",
+            "files": "S3" if os.environ.get("S3_BUCKET") else "local disk"}}
+
+
+@router.put("/platform/settings")
+def put_settings(data: PlatformSettings, admin: Admin = Operator):
+    with session_scope() as db:
+        for key, value in data.model_dump(exclude_none=True).items():
+            row = db.get(PlatformSetting, key) or PlatformSetting(key=key)
+            row.value = value.strip()
+            db.add(row)
+        _log(db, admin, "settings.change", **data.model_dump(exclude_none=True))
+    return {"ok": True}
+
+
+# --- support tickets ---
+
+class TicketIn(BaseModel):
+    subject: str = Field(min_length=3, max_length=200)
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class Reply(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    close: bool = False
+
+
+def _ticket(t: Ticket) -> dict:
+    return {"id": t.id, "tenant_id": t.tenant_id, "subject": t.subject, "status": t.status,
+            "messages": t.messages, "opened_at": t.created_at}
+
+
+def _say(ticket: Ticket, who: str, text: str) -> None:
+    if len(ticket.messages) >= 200:
+        raise AppError(409, "conflict", "This ticket is full. Open a new one.")
+    ticket.messages = [*ticket.messages, {"from": who, "text": text, "at": now().isoformat()}]
+
+
+@router.get("/platform/tickets")
+def waiting_tickets(admin: Admin = Operator):
+    with session_scope() as db:
+        db.execute(text("SELECT set_config('app.operator', 'on', true)"))
+        rows = [_ticket(t) for t in db.scalars(select(Ticket).where(Ticket.status != "closed")
+                                               .order_by(Ticket.created_at).limit(200))]
+    for row in rows:
+        with session_scope(row["tenant_id"]) as db:
+            row["business"] = db.get(Tenant, row["tenant_id"]).name
+    return rows
+
+
+@router.post("/platform/tickets/{tenant_id}/{id}/reply")
+def answer(tenant_id: UUID, id: UUID, data: Reply, admin: Admin = Operator):
+    with session_scope(tenant_id) as db:
+        ticket = db.get(Ticket, id, with_for_update=True)
+        if ticket is None:
+            raise not_found()
+        _say(ticket, "support", data.message)
+        ticket.status = "closed" if data.close else "answered"
+    with session_scope() as db:
+        _log(db, admin, "support.reply", tenant_id)
+    return {"ok": True}
+
+
+@router.get("/support/notice")
+def notice(ctx: CurrentCtx, db: Db):
+    return _settings(db)
+
+
+@router.get("/support/tickets")
+def my_tickets(ctx: CurrentCtx, db: Db):
+    access.require(db, ctx, "tenant.view")
+    return [_ticket(t) for t in db.scalars(select(Ticket).order_by(Ticket.created_at.desc()).limit(100))]
+
+
+@router.post("/support/tickets", status_code=201)
+def open_ticket(data: TicketIn, ctx: CurrentCtx, db: Db):
+    access.require(db, ctx, "tenant.view")
+    ratelimit.hit(f"ticket:{ctx.tenant_id}", 20, 3600)
+    ticket = Ticket(tenant_id=ctx.tenant_id, subject=data.subject, status="open", opened_by=ctx.user_id, messages=[])
+    _say(ticket, "you", data.message)
+    db.add(ticket)
+    db.flush()
+    return _ticket(ticket)
+
+
+@router.post("/support/tickets/{id}/reply")
+def follow_up(id: UUID, data: Reply, ctx: CurrentCtx, db: Db):
+    access.require(db, ctx, "tenant.view")
+    ticket = db.get(Ticket, id, with_for_update=True)
+    if ticket is None:
+        raise not_found()
+    _say(ticket, "you", data.message)
+    ticket.status = "closed" if data.close else "open"
+    db.flush()
+    return _ticket(ticket)
 
 
 # --- the owner's side ---

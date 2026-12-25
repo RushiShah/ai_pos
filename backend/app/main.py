@@ -1,8 +1,11 @@
 import logging
+import os
+import secrets
+from typing import Annotated
 from zoneinfo import available_timezones
 
-from fastapi import APIRouter, FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, FastAPI, Header
+from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import text
 
 from app.access import router as access
@@ -13,7 +16,7 @@ from app.auth import sso
 from app.customers import router as customers
 from app.catalog import csvio, pricing
 from app.catalog import router as catalog
-from app.core import errors, hardening, ratelimit, reference
+from app.core import errors, hardening, monitoring, ratelimit, reference
 from app.core.config import settings
 from app.core.db import session_scope
 from app.finance import router as finance
@@ -94,6 +97,14 @@ def create_app() -> FastAPI:
     def reference_lists():
         return {"countries": sorted(reference.COUNTRIES), "currencies": sorted(reference.CURRENCIES),
                 "timezones": sorted(available_timezones()), "sso_simulated": sso.enabled()}
+
+    @health.get("/metrics")
+    def metrics(authorization: Annotated[str, Header()] = ""):
+        """For a monitoring system. Off unless METRICS_TOKEN is set."""
+        token = os.environ.get("METRICS_TOKEN", "")
+        if not token or not secrets.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
+            raise errors.AppError(401, "unauthorised", "Not allowed")
+        return PlainTextResponse(monitoring.metrics())
 
     app.include_router(health, prefix=API)
     for module in (government, hardware, records, hotel, consignment, portal, auth, access, org, tenants, users, approvals, dev, settings_routes, modules, audit, tax, csvio, pricing, catalog, stock, customers, promotions, pos, sales, documents, payments, shifts, returns, stock_operations, purchasing, staff, finance, reports, restaurant, salon, gym, repair, pharmacy, wholesale, orders, notify, integrations, ai, subscriptions, platform, localization):

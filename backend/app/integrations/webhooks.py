@@ -15,6 +15,7 @@ from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import breaker
 from app.core.db import session_scope
 from app.core.model import now
 from app.integrations.models import Delivery, Webhook
@@ -77,6 +78,8 @@ def run(tenant_id: UUID, limit: int = 100) -> int:
             if hook is None or not hook.active:
                 d.status, d.error = "failed", "The webhook was removed or switched off"
                 continue
+            if not breaker.allow(f"webhook:{hook.id}"):  # it has been failing: leave it in peace for a while
+                continue
             body = json.dumps({"id": str(d.id), "event": d.event, "data": d.payload}).encode()
             stamp = int(time.time())
             mac = hmac.new(hook.secret.encode(), f"{stamp}.".encode() + body, hashlib.sha256).hexdigest()
@@ -88,6 +91,7 @@ def run(tenant_id: UUID, limit: int = 100) -> int:
                 d.error = "" if 200 <= d.response_code < 300 else f"Replied {d.response_code}"
             except Exception as error:
                 d.response_code, d.error = None, str(error)[:300]
+            breaker.record(f"webhook:{hook.id}", not d.error)
             if not d.error:
                 d.status, delivered = "delivered", delivered + 1
             elif d.attempts > len(BACKOFF):

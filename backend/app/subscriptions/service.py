@@ -158,3 +158,26 @@ def renew(tenant_id) -> int:
         row.period_end = row.period_start + timedelta(days=DAYS[row.cycle])
         _invoice(db, row, Decimal(plan(db, row.plan)[row.cycle]))
         return 1
+
+
+WARN_AT = Decimal("0.8")
+
+
+def warn(tenant_id) -> None:
+    """Say so before a limit stops someone adding, or a trial or plan runs out. Each thing once."""
+    with session_scope(tenant_id) as db:
+        row = get(db, tenant_id, lock=True)
+        allowed = plan(db, row.plan)["limits"]
+        month = f"{today():%Y-%m}"
+        for what, used in usage(db).items():
+            if allowed[what] > 0 and used >= allowed[what] * WARN_AT:
+                notify.staff(db, tenant_id, "tenant.administer", "billing",
+                             f"You have used {used} of {allowed[what]} {NAMES[what]}",
+                             "Upgrade before this stops you adding more.", link="/billing",
+                             dedupe=f"limit:{what}:{month}")
+        left = (row.period_end - today()).days
+        if 0 <= left <= 3 and (row.status == "trialing" or row.cancel):
+            title = "Your trial ends soon" if row.status == "trialing" else "Your plan ends soon"
+            notify.staff(db, tenant_id, "tenant.administer", "billing", title,
+                         f"It runs until {row.period_end}. Choose a plan to carry on adding.", link="/billing",
+                         dedupe=f"ending:{row.period_end}")

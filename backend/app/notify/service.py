@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.access import service as access
+from app.core import breaker
 from app.core.context import Ctx
 from app.core.errors import AppError
 from app.core.ids import new_id
@@ -112,7 +113,11 @@ def _words(db: Session, key: str, values: dict, language: str) -> tuple[str, str
     return subject.format(**safe).strip(), body.format(**safe).strip()
 
 
-def _attempt(message: Message) -> None:
+def attempt(message: Message) -> None:
+    provider = f"provider:{message.channel}"
+    if not breaker.allow(provider):
+        message.status, message.error = "failed", "Waiting for the provider to recover"
+        return
     message.attempts += 1
     try:
         if message.channel == "email":
@@ -122,15 +127,17 @@ def _attempt(message: Message) -> None:
         else:  # WhatsApp goes through the simulated message provider too
             registry.sms().send(message.recipient, message.body)
         message.status, message.error = "sent", ""
+        breaker.record(provider, True)
     except Exception as error:  # a provider being down must not undo the work that caused the message
         message.status, message.error = "failed", str(error)[:500]
+        breaker.record(provider, False)
 
 
 def send(db: Session, tenant_id: UUID, channel: str, to: str, subject: str, body: str) -> None:
     message = Message(tenant_id=tenant_id, channel=channel, recipient=to, subject=subject, body=body,
                       status="queued", attempts=0, error="")
     db.add(message)
-    _attempt(message)
+    attempt(message)
     db.flush()
 
 
@@ -150,7 +157,7 @@ def retry(db: Session) -> int:
     rows = db.scalars(select(Message).where(Message.status == "failed", Message.attempts < MAX_ATTEMPTS)
                       .with_for_update(skip_locked=True).limit(200)).all()
     for message in rows:
-        _attempt(message)
+        attempt(message)
     return sum(m.status == "sent" for m in rows)
 
 

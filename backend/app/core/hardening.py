@@ -8,9 +8,12 @@ import uuid
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 
+from app.core import monitoring
+
 MAX_BODY = 5_000_000
 log = logging.getLogger("pos.request")
 _ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+_TRACE = re.compile(r"^00-([0-9a-f]{32})-[0-9a-f]{16}-([0-9a-f]{2})$")
 
 
 class _TooLarge(Exception):
@@ -28,6 +31,10 @@ class Hardening:
         given = headers.get("x-request-id", "")
         request_id = given if _ID.match(given) else uuid.uuid4().hex
         path, started, seen, status = scope["path"], time.monotonic(), 0, 500
+        # W3C trace context: join the caller's trace, or start one
+        incoming = _TRACE.match(headers.get("traceparent", ""))
+        trace_id, flags = incoming.groups() if incoming else (uuid.uuid4().hex, "01")
+        traceparent = f"00-{trace_id}-{uuid.uuid4().hex[:16]}-{flags}"
 
         async def limited():
             nonlocal seen
@@ -43,6 +50,7 @@ class Hardening:
                 status = message["status"]
                 reply = MutableHeaders(scope=message)
                 reply["X-Request-ID"] = request_id
+                reply["traceparent"] = traceparent
                 reply.setdefault("X-Content-Type-Options", "nosniff")
                 reply.setdefault("X-Frame-Options", "DENY")
                 reply.setdefault("Referrer-Policy", "no-referrer")
@@ -60,7 +68,12 @@ class Hardening:
                 await self.app(scope, limited, stamped)
         except _TooLarge:
             await too_large(scope, receive, stamped)
+        except Exception as error:
+            monitoring.failed(error, path, request_id)
+            raise
         finally:
+            took = time.monotonic() - started
+            monitoring.count(scope["method"], status, took)
             # the path only: never the query string, headers or body, which may hold personal data or secrets
-            log.info(json.dumps({"request_id": request_id, "method": scope["method"], "path": path,
-                                 "status": status, "ms": int((time.monotonic() - started) * 1000)}))
+            log.info(json.dumps({"request_id": request_id, "trace_id": trace_id, "method": scope["method"],
+                                 "path": path, "status": status, "ms": int(took * 1000)}))
