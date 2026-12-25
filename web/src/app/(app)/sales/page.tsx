@@ -58,6 +58,9 @@ function Detail({ id, onClose, onChange }: { id: string; onClose: () => void; on
             <button disabled={action.busy}>Record payment</button>
           </form>}
         </>}
+        {s.returns.map((r: any) => <section key={r.id} aria-label={`Return ${r.number}`}>
+          <pre className="receipt">{r.text}</pre>
+        </section>)}
         {s.resolutions.map((note: string, i: number) => <Notice key={i} text={`Reviewed: ${note}`} />)}
         {(s.flags.length > 0 || s.conflicts > 0) && !s.resolutions.length && can("sales.approve") && (
           <form onSubmit={action.submit(async (v) => {
@@ -185,6 +188,7 @@ function PaymentReport() {
           { key: "count", header: "Payments" },
           { key: "amount", header: "Amount" },
           { key: "fee", header: "Fees" },
+          { key: "refunded", header: "Refunded" },
         ]} />
     </section>
   );

@@ -184,10 +184,10 @@ def _check_exchange(data: ReturnIn) -> Decimal | None:
     return given[0].amount
 
 
-def _result(db, row: Return, sale: Sale, codes: dict | None = None) -> dict:
+def _result(db, row: Return, sale: Sale) -> dict:
     new = row.exchange_sale_id and db.get(Sale, row.exchange_sale_id)
     return {"id": row.id, "number": row.number, "total": payments.money(db, row.tenant_id, row.total),
-            "text": service.credit_note(db, row, sale, codes),
+            "text": service.credit_note(db, row, sale),
             "sale": new and {"id": new.id, "number": new.number, "flags": new.flags}}
 
 
@@ -198,6 +198,8 @@ def take_back(data: ReturnIn, till: devices.Till = Depends(devices.identify)):
         payments.lock(db, data.sale_id)  # one return of a sale at a time
         sale = _sale(db, data.sale_id)
         if earlier := db.scalar(select(Return).where(Return.id == data.id)):
+            if earlier.sale_id != sale.id:
+                raise AppError(409, "id_used", "That return ID was already used for another sale")
             return _result(db, earlier, sale)
         priced = service.price(db, sale, data.lines)
         value = sum((v for _, _, v in priced), Decimal(0))
@@ -236,15 +238,13 @@ def take_back(data: ReturnIn, till: devices.Till = Depends(devices.identify)):
                               amount=amount, disposition=dispositions[line]))
             service.stock_back(db, till.tenant_id, data.cashier_id, register.branch_id, f"Return {number}", row.id,
                                sold, quantity, dispositions[line])
-        codes = {}
         for r in data.refunds:
             refund = Refund(tenant_id=till.tenant_id, branch_id=register.branch_id, register_id=register.id,
                             shift_id=shift and shift.id, made_by=data.cashier_id, method=r.method,
                             amount=r.amount, reference=r.reference, return_id=row.id, sale_id=sale.id)
             db.add(refund)
             db.flush()
-            if code := service.give_value(db, till.tenant_id, sale, r.method, r.amount, refund.id):
-                codes[refund.id] = code
+            service.give_value(db, till.tenant_id, sale, r.method, r.amount, refund.id)
         db.flush()
         audit.record(db, tenant_id=till.tenant_id, actor_id=data.cashier_id, action="sale.return",
                      entity_type="sale", entity_id=sale.id,
@@ -258,7 +258,7 @@ def take_back(data: ReturnIn, till: devices.Till = Depends(devices.identify)):
             if conflict:
                 raise AppError(409, "sale_conflict", conflict)
             db.flush()
-        return _result(db, row, sale, codes)
+        return _result(db, row, sale)
 
 
 @router.post("/pos/documents/{id}/refund")

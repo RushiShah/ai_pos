@@ -21,6 +21,9 @@ export function ShiftReport({ report, currency }: { report: any; currency: strin
       {report.payments.length > 0 && <ul aria-label="Taken by method">
         {report.payments.map((p: any) => <li key={p.method}>{p.method} {p.amount} ({p.count})</li>)}
       </ul>}
+      {report.refunds.length > 0 && <ul aria-label="Refunded by method">
+        {report.refunds.map((r: any) => <li key={r.method}>Refunded {r.method} {r.amount} ({r.count})</li>)}
+      </ul>}
       {report.by_cashier.length > 0 && <ul aria-label="Sales by cashier">
         {report.by_cashier.map((c: any) => <li key={c.name}>{c.name}: {c.count}, {c.total}</li>)}
       </ul>}

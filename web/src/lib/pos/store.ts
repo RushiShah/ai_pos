@@ -42,6 +42,19 @@ export async function saveSale(make: (count: number) => QueuedSale): Promise<Que
   return sale;
 }
 
+/** The next receipt count, for a sale that is sent at once rather than queued. */
+export async function nextCount(): Promise<number> {
+  let count = 0;
+  await run(["kv"], "readwrite", (tx) => {
+    const request = tx.objectStore("kv").get("count");
+    request.onsuccess = () => {
+      count = (request.result ?? 0) + 1;
+      tx.objectStore("kv").put(count, "count");
+    };
+  });
+  return count;
+}
+
 export const enqueue = (entry: QueuedSale) =>
   run(["sales"], "readwrite", (tx) => void tx.objectStore("sales").add(entry));
 

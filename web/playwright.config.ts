@@ -7,6 +7,7 @@ export default defineConfig({
   testDir: "e2e",
   workers: 1,
   timeout: 60_000,
+  expect: { timeout: 15_000 }, // a busy machine can take more than the default 5s to show a new page
   use: { baseURL: "http://localhost:3000" },
   webServer: [
     { command: `${python} -m alembic upgrade head && ${python} -m uvicorn --factory app.main:create_app --port 8000`,

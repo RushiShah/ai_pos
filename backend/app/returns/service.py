@@ -13,7 +13,7 @@ from app.core.model import now
 from app.core.reference import minor_units
 from app.org.models import Warehouse
 from app.payments import service as payments
-from app.payments.models import Authorisation, Payment, Refund
+from app.payments.models import Authorisation, GiftCard, Payment, Refund, ValueEntry
 from app.returns.models import Return, ReturnLine
 from app.sales.models import Sale
 from app.settings_ import registry, service as settings
@@ -157,18 +157,16 @@ def stock_back(db: Session, tenant_id, actor_id, branch_id, note: str, record_id
                          source=("return", record_id), allow_negative=True)
 
 
-def give_value(db: Session, tenant_id, sale: Sale, method: str, amount: Decimal, refund_id) -> str | None:
-    """Put a refund onto a customer's credit or a gift card. Returns the card's code."""
+def give_value(db: Session, tenant_id, sale: Sale, method: str, amount: Decimal, refund_id) -> None:
+    """Put a refund onto a customer's credit or a gift card."""
     if method == "credit":
         if sale.customer_id is None:
             raise AppError(422, "validation_error", "Credit needs a named customer on the sale")
         payments.lock(db, sale.customer_id)
         payments.add_value(db, tenant_id, sale.customer_id, amount, refund_id)
-        return None
+        return
     if method != "gift_card":
-        return None
-    from app.payments.models import GiftCard
-
+        return
     used = db.scalar(select(Authorisation.account_id).where(
         Authorisation.sale_id == sale.id, Authorisation.method == "gift_card").limit(1))
     card = db.get(GiftCard, used) if used else None
@@ -178,7 +176,6 @@ def give_value(db: Session, tenant_id, sale: Sale, method: str, amount: Decimal,
         db.flush()
     payments.lock(db, card.id)
     payments.add_value(db, tenant_id, card.id, amount, refund_id)
-    return card.code
 
 
 def next_number(db: Session, tenant_id) -> tuple[int, str]:
@@ -187,17 +184,20 @@ def next_number(db: Session, tenant_id) -> tuple[int, str]:
     return sequence, f"CN-{sequence:06d}"
 
 
-def credit_note(db: Session, row: Return, sale: Sale, codes: dict | None = None) -> str:
+def credit_note(db: Session, row: Return, sale: Sale) -> str:
     tenant = db.get(Tenant, row.tenant_id)
     money = lambda value: payments.money(db, row.tenant_id, value)  # noqa: E731
     lines = db.scalars(select(ReturnLine).where(ReturnLine.return_id == row.id).order_by(ReturnLine.line))
-    refunds = db.scalars(select(Refund).where(Refund.return_id == row.id).order_by(Refund.method))
+    refunds = db.scalars(select(Refund).where(Refund.return_id == row.id).order_by(Refund.method)).all()
+    # read back rather than remembered, so a resent return and a reprint still name the card
+    cards = db.scalars(select(GiftCard.code).join(ValueEntry, ValueEntry.account_id == GiftCard.id)
+                       .where(ValueEntry.source_id.in_([r.id for r in refunds])))
     return "\n".join(filter(None, [
         tenant.branding.get("receipt_header") or tenant.name, f"Credit note {row.number}",
         f"For receipt {sale.number}", *(f"{plain(l.quantity)} x {l.name}: {money(l.amount)}" for l in lines),
         f"Total returned {sale.currency} {money(row.total)}",
         *(f"Refunded by {payments.NAMES.get(r.method, r.method)}: {money(r.amount)}" for r in refunds),
-        *(f"Gift card {code}" for code in (codes or {}).values()),
+        *(f"Gift card {code}" for code in cards),
         f"Reason: {row.reason}",
     ]))
 

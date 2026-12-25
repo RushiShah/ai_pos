@@ -209,6 +209,39 @@ function ShiftRules() {
   );
 }
 
+function ReturnRules() {
+  const settings = useData("/settings");
+  const action = useAction();
+  const [saved, setSaved] = useState(false);
+  if (settings.error) return <Problem text={settings.error} />;
+  if (!settings.data) return <Loading />;
+  const value = (key: string) =>
+    settings.data.values.find((v: any) => v.key === key && v.scope_type === "tenant")?.value
+    ?? settings.data.definitions.find((d: any) => d.key === key)?.default;
+  return (
+    <form className="card" onSubmit={action.submit(async (v) => {
+      setSaved(false);
+      const next: Record<string, unknown> = {
+        "returns.window_days": Number(v.days), "returns.cashier_limit": v.limit.trim(),
+      };
+      for (const [key, wanted] of Object.entries(next)) {
+        if (wanted !== value(key)) await api(`/settings/${key}`, { method: "PUT", body: { value: wanted } });
+      }
+      await settings.reload();
+      setSaved(true);
+    })}>
+      <h2>Returns</h2>
+      <Field label="Days to return" name="days" type="number" min={0} defaultValue={value("returns.window_days")}
+        hint="0 means no limit. Later returns need a manager." />
+      <Field label="Cashier may refund up to" name="limit" inputMode="decimal"
+        defaultValue={value("returns.cashier_limit")} hint="For cashiers without the refund permission" />
+      {action.error && <Problem text={action.error} />}
+      {saved && <Notice text={t("common.saved")} />}
+      <button disabled={action.busy}>Save return rules</button>
+    </form>
+  );
+}
+
 export default function Settings() {
   const { can } = useSession();
   return (
@@ -219,6 +252,7 @@ export default function Settings() {
         {can("settings.edit") && <SalesRules />}
         {can("settings.edit") && <PaymentRules />}
         {can("settings.edit") && <ShiftRules />}
+        {can("settings.edit") && <ReturnRules />}
         {can("security.administer") && <SecurityRules />}
         {(can("tenant.export") || can("tenant.administer")) && <BusinessData />}
       </div>

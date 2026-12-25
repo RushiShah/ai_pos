@@ -207,3 +207,18 @@ def test_another_business_cannot_find_or_return_a_sale(signup, app):
     theirs = enrol(other, app)
     assert theirs.get(f"{API}/pos/returns/sale/{body['number']}").status_code == 404
     assert give_back(theirs, other, body).status_code == 404
+
+
+def test_a_resent_return_still_names_the_new_gift_card_and_balances_stay_right_on_receipts(signup, app):
+    owner, item, till = shop(signup, app)
+    body = sold(owner, item, till, tendered="0", payments=[pay("card", "200")])
+    first = str(new_id())
+    card = [{"method": "gift_card", "amount": "100"}]
+    text = give_back(till, owner, body, id=first, refunds=card).json()["text"]
+    code = next(line for line in text.splitlines() if line.startswith("Gift card ") and ":" not in line)
+    assert code in give_back(till, owner, body, id=first, refunds=card).json()["text"]
+    assert till.get(f"{API}/pos/gift-cards/{code.split()[-1]}").json()["balance"] == "100.00"
+    part = sold(owner, item, till, tendered="0", payments=[pay("card", "150")], approved_by=owner.user["id"],
+                customer={"id": str(new_id()), "name": "Ben"})
+    give_back(till, owner, part, refunds=[{"method": "card", "amount": "50"}])
+    assert "Balance due" not in owner.post(f"{API}/sales/{part['id']}/reprint").json()["text"]

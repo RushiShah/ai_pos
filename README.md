@@ -4,7 +4,7 @@ Requirements: [requirements.md](requirements.md). Design: [docs/superpowers/spec
 
 **Built so far: the foundation (piece 1 of 9) and the sales path (piece 2):** catalog, prices, taxes, stock,
 customers, a till that works offline, manager approval, quotes, sales orders, invoices and a cancel log.
-Of piece 3, payments, shifts and cash management are built. Returns and hardware support are not built yet.
+Piece 3 is built: payments, shifts and cash, returns and exchanges. Printing uses the browser.
 
 ## Run it (Windows PowerShell)
 
@@ -51,7 +51,7 @@ reference, and each method's fee in percent. A sale can be split between methods
 - **Without a connection the till takes cash only.**
 - A named customer can pay part now and the rest later; a cashier who may not approve needs a manager's PIN.
   Take the rest under **Unpaid sales** on the till, or on the sale under **Sales**.
-- Sales orders can take a deposit. An order with a deposit cannot be cancelled until refunds are built.
+- Sales orders can take a deposit, which is refunded if the order is cancelled from the till.
 - **Sales → Payments** totals what was received by method, with fees.
 
 ## Shifts and cash
@@ -63,6 +63,23 @@ reference, and each method's fee in percent. A sale can be split between methods
 - **Shifts** in the back office shows each closing report. Someone who may approve shifts signs it off; a
   difference needs an explanation. They can also close a shift whose till is lost or broken.
 - A sale that arrives after its shift closed is added, and the report shows both expected figures.
+
+## Returns, refunds and exchanges
+
+- **Returns** on the till finds a sale by receipt number, customer or phone, and needs a connection.
+- Goods go back to stock, to a quarantine store, are written off as damaged, or leave stock alone.
+- The refund is worked out from what was actually paid for those lines, and goes back the way it was paid.
+  Customer credit or a gift card can be given instead.
+- A manager's PIN is needed past the return window, to send money back another way, or when a cashier without
+  the refund permission goes over their limit (**Settings → Returns**).
+- To exchange, put the new goods in the basket, then open **Returns** and use the refund towards it.
+- A product can be marked as not returnable. Cancelling an order with a deposit refunds it.
+
+## Printing and devices
+
+Receipts, credit notes, invoices and reports print through the browser, to any printer the device knows. A
+barcode scanner that types like a keyboard works without setup. Opening a cash drawer depends on the printer's
+own settings; direct drawer, terminal and scale control need the client's chosen devices.
 
 Offline use needs the production build (`npm run build; npm start`) and either `localhost` or HTTPS.
 A till stops selling after 72 hours offline or 500 unsent sales (`pos.offline_max_hours`, `pos.offline_max_sales`).

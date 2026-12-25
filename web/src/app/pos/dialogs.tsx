@@ -1,4 +1,7 @@
 "use client";
+import { deviceApi } from "@/lib/pos/device";
+import type { TillData } from "@/lib/pos/catalog";
+import { ApprovalFields, type Allow } from "./Approval";
 import { useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select } from "@/components/ui/Field";
@@ -71,7 +74,38 @@ export function CancelBasket({ onClose, onConfirm }: { onClose: () => void; onCo
   );
 }
 
-export function Documents({ rows, currency, onClose, onLoad, onDeposit }: {
+export function RefundOrder({ order, data, device, cashierId, onClose, onDone }: {
+  order: any; data: TillData; device: { token: string }; cashierId: string;
+  onClose: () => void; onDone: (number: string) => void;
+}) {
+  const [allow, setAllow] = useState<Allow>({ approved_by: "", pin: "" });
+  const [needed, setNeeded] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <Dialog title={`Cancel ${order.number}`} onClose={onClose}>
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault();
+        setError("");
+        try {
+          await deviceApi(device.token, `/pos/documents/${order.id}/refund`,
+            { cashier_id: cashierId, ...(allow.approved_by ? allow : {}) });
+          onDone(order.number);
+        } catch (e: any) {
+          if (e.code === "approval_needed") setNeeded(true);
+          setError(e.status ? e.message : "The server could not be reached. Try again.");
+        }
+      }}>
+        <p>Give back the deposit of {data.tenant.currency} {order.deposit} the way it was paid, and cancel the order.</p>
+        {needed && <ApprovalFields approvers={data.staff.filter((s) => s.can_refund)} value={allow} onChange={setAllow} />}
+        {error && <Problem text={error} />}
+        <button>Refund deposit and cancel</button>
+      </form>
+    </Dialog>
+  );
+}
+
+export function Documents({ rows, currency, onClose, onLoad, onDeposit, onRefund }: {
+  onRefund: (document: any) => void;
   rows: any[]; currency: string; onClose: () => void;
   onLoad: (document: any) => void; onDeposit: (document: any) => void;
 }) {
@@ -86,6 +120,8 @@ export function Documents({ rows, currency, onClose, onLoad, onDeposit }: {
           <span className="row">
             {d.kind === "order" && <button type="button" className="secondary" aria-label={`Take deposit on ${d.number}`}
               onClick={() => onDeposit(d)}>Take deposit</button>}
+            {Number(d.deposit) > 0 && <button type="button" className="secondary" aria-label={`Cancel and refund ${d.number}`}
+              onClick={() => onRefund(d)}>Cancel and refund</button>}
             <button type="button" aria-label={`Load ${d.number}`} onClick={() => onLoad(d)}>Load</button>
           </span>
         </div>

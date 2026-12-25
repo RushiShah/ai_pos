@@ -53,7 +53,8 @@ def build(db: Session, till: Till) -> dict:
         verifier = auth.till_verifier(db, user.id)
         if verifier and access.can(db, ctx, "sales.create", scope):
             staff.append({"id": user.id, "name": user.name, "verifier": verifier,
-                          "can_discount": access.can(db, ctx, "sales.approve", scope)})
+                          "can_discount": access.can(db, ctx, "sales.approve", scope),
+                          "can_refund": access.can(db, ctx, "sales.refund", scope)})
 
     def value(key):
         return settings.get(db, key, branch_id=branch.id)

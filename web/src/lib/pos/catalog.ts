@@ -7,7 +7,7 @@ export type Product = {
   tax_category_id: string | null; parent_id: string | null; has_variants: boolean; barcodes: string[]; components: Part[]; quick_key: boolean;
 };
 export type Verifier = { salt: string; hash: string; iterations: number };
-export type Staff = { id: string; name: string; can_discount: boolean; verifier: Verifier };
+export type Staff = { id: string; name: string; can_discount: boolean; can_refund?: boolean; verifier: Verifier };
 export type Customer = {
   id: string; name: string; phone: string | null; price_group: string | null; tax_exempt: boolean;
 };

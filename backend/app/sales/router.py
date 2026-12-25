@@ -127,7 +127,7 @@ def _paid_lines(db, sale: Sale) -> list[str]:
     rows = db.scalars(select(Payment).where(Payment.sale_id == sale.id).order_by(Payment.created_at, Payment.id)).all()
     lines = [f"{payments.NAMES.get(p.method, p.method)} {payments.money(db, sale.tenant_id, p.amount)}"
              + (f" ({p.reference})" if p.reference else "") for p in rows]
-    owed = sale.total - sum((p.amount for p in rows), Decimal(0))
+    owed = payments.owed(db, sale)
     return lines + ([f"Balance due {payments.money(db, sale.tenant_id, owed)}"] if owed > 0 else [])
 
 
