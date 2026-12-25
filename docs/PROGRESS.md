@@ -18,4 +18,4 @@ Requirements: [requirements.md](../requirements.md). Each stage is built on a br
 | 8 AI (PRD §19, mock provider) | | merged |
 | 9 Subscriptions, platform admin, country packs (PRD §24, §22), hardening (§27) | | merged |
 
-When all pieces are merged: ask the user for the GitHub URL, then push (use the push-to-github skill).
+| Gap check against every requirement, then five batches ([PRD-GAPS.md](PRD-GAPS.md)) | batches 1 to 5 | built |

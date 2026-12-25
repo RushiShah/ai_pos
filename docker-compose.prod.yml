@@ -12,6 +12,13 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
     TAX_PROVIDER: ${TAX_PROVIDER:-mock}
+    # optional: files in S3-compatible storage instead of the volume, and a token for /api/v1/metrics
+    S3_BUCKET: ${S3_BUCKET:-}
+    S3_ENDPOINT: ${S3_ENDPOINT:-}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+    METRICS_TOKEN: ${METRICS_TOKEN:-}
   volumes:
     - files:/data/files
 

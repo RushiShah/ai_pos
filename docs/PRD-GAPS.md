@@ -49,7 +49,7 @@ Outside services are simulated wherever no account or key exists. A batch is don
 | §6 | Passwordless sign-in by emailed link (optional in the PRD) |
 | §2.2 | Supplier portal (optional in the PRD) |
 
-## Batch 5: running it
+## Batch 5: running it (built)
 
 | PRD | Gap |
 | --- | --- |

@@ -15,4 +15,4 @@ plus a jobs process for work on a timer.
 | The language model only chooses among read-only reports | Text in the data cannot make it act; it never sees records |
 | Providers behind small interfaces (`app/providers`, `app/ai/provider.py`) | Simulations can be swapped for real services |
 
-Design notes for each stage are in `docs/superpowers/specs/`. The API describes itself at `/api/v1/docs`.
+Decision records are in [adr/](adr/). Design notes for each stage are in `docs/superpowers/specs/`. The API describes itself at `/api/v1/docs`.

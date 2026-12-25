@@ -2,9 +2,11 @@
 
 Requirements: [requirements.md](requirements.md). Design: [docs/superpowers/specs](docs/superpowers/specs).
 
-**Built so far: the foundation (piece 1 of 9) and the sales path (piece 2):** catalog, prices, taxes, stock,
-customers, a till that works offline, manager approval, quotes, sales orders, invoices and a cancel log.
-Piece 3 is built: payments, shifts and cash, returns and exchanges. Printing uses the browser.
+A point of sale and business operations platform for any country and currency: a till that works offline, stock and
+purchasing, customers and loyalty, staff, finance and reports, industry modules, online orders, an API,
+subscriptions and an operator console. Outside services and devices are **simulated**; see
+[What is simulated](#what-is-simulated). [docs/PRD-GAPS.md](docs/PRD-GAPS.md) says what was checked against the
+requirements and what still needs people or real accounts.
 
 ## Run it (Windows PowerShell)
 
@@ -145,6 +147,17 @@ picked. These records do not by themselves satisfy any country's pharmacy law.
 pasted order import, payment terms and customer statements. Trade prices are price lists for the customer's
 group.
 
+**Hospitality.** Room types charged by the night, rooms, bookings, check-in, extra charges, check-out to one bill,
+and housekeeping state.
+
+**Self-checkout.** **Self-checkout** on an unlocked till hides staff controls and takes no cash, discounts or price
+changes; **Staff** asks for a PIN again. Restricted and serial-numbered items call for a member of staff.
+
+**Consignment.** On a supplier, mark goods of theirs you hold; settle to raise an invoice for what sold.
+
+**Own pages for customers and suppliers.** **Make a private link** on a wholesale customer or a supplier. The
+customer sees their prices, orders and statement; the supplier sees open purchase orders and can give a date.
+
 Appointment and membership reminders go out when the daily job runs: `.venv\Scripts\python -m app.jobs`.
 
 ## Online orders, notifications and other systems
@@ -187,8 +200,10 @@ selling. Charges are **simulated** and the prices are placeholders: set yours in
 
 **Countries.** Under **Taxes**, a country pack sets up tax categories, the tax number label, the invoice title and
 whether prices include tax, for India, the United States, the United Kingdom, the UAE, Canada, Australia and
-Kenya. Any other country is set up by hand. Have a local specialist check the rates; government e-invoicing and
-tax filing are not built.
+Kenya. Any other country is set up by hand. Have a local specialist check the rates. India e-invoices and e-way
+bills, and the UK VAT return, are under **Taxes**: **simulated**, and nothing is sent to any authority.
+Invoices lay out addresses the way the country writes them. Customer messages have wording in English, Spanish,
+French, Hindi and Arabic, chosen per customer.
 
 **Languages.** The menu, the till and receipts are available in English, Spanish, French, Hindi and Arabic (right
 to left). Other screens are English. Have a native speaker check the translations.
@@ -199,7 +214,7 @@ to left). Other screens are English. Have a native speaker check the translation
 suggested order quantities. Transfers are requested, dispatched and received; counts can be blind and are
 posted once approved. Products can be tracked by batch and expiry (picked first-expiry-first-out, traceable to
 the customers who received them) or by serial number (entered at receipt and at the till). Stock is valued by
-weighted average cost or first in, first out.
+weighted average cost, first in, first out, or the actual cost of each serial number.
 
 ## Purchasing
 
@@ -209,9 +224,12 @@ arrived, returns to suppliers, payments, balances and supplier performance.
 
 ## Printing and devices
 
+**Devices** sets up printers, a cash drawer, customer display, scale and others on a register, with a test button,
+errors and retry. They are simulated except the customer display ([docs/DEVICES.md](docs/DEVICES.md)).
+
 Receipts, credit notes, invoices and reports print through the browser, to any printer the device knows. A
-barcode scanner that types like a keyboard works without setup. Opening a cash drawer depends on the printer's
-own settings; direct drawer, terminal and scale control need the client's chosen devices.
+barcode scanner that types like a keyboard works without setup. Direct drawer, terminal and scale control need the
+client's chosen devices.
 
 Offline use needs the production build (`npm run build; npm start`) and either `localhost` or HTTPS.
 A till stops selling after 72 hours offline or 500 unsent sales (`pos.offline_max_hours`, `pos.offline_max_sales`).
@@ -241,7 +259,10 @@ On Windows, run web commands from a path with an upper-case drive letter (`D:\..
 | Delivery partner, shipping carrier | A made-up name and tracking number | Courier account and adapter |
 | Assistant | Matches the question's wording to fixed reports; drafts from patterns | Language model adapter |
 | Weighing scale, door controller | A button on screen | Device integration |
-| Government tax filing | Not built | Accredited provider per country |
+| Government tax filing | India e-invoice and e-way bill, UK VAT return: made-up references, refused in production | Accredited provider per country |
+| Printers, cash drawer, label printer, RFID | Jobs that succeed or fail as you choose on **Devices** | Drivers or a local print agent |
+| Push notifications | Stored like email and SMS | Push service and device registration |
+| Virus scanning | Refuses programs and the industry test virus only | A real scanner |
 
 ## Before going live
 
@@ -268,4 +289,4 @@ unless its owner allows support access, and then only a summary of activity, whi
 ## More
 
 [Deployment and operations](docs/DEPLOYMENT.md) · [Security and privacy](docs/SECURITY.md) ·
-[Architecture](docs/ARCHITECTURE.md)
+[Architecture](docs/ARCHITECTURE.md) · [API guide](docs/API.md) · [Devices](docs/DEVICES.md)
