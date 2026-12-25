@@ -64,6 +64,13 @@ class PaymentIn(BaseModel):
     authorisation_id: UUID | None = None  # for methods that are confirmed before the sale
 
 
+class Check(BaseModel):
+    """Who confirmed age or prescription for a restricted item."""
+    line: int = Field(ge=0, lt=500)
+    reference: str = Field("", max_length=100)
+    confirmed_by: UUID
+
+
 class SaleIn(BaseModel):
     id: UUID
     number: Name
@@ -86,4 +93,5 @@ class SaleIn(BaseModel):
     shift_id: UUID | None = None
     salesperson_id: UUID | None = None  # who earns the commission; the cashier when unnamed
     promotions: list[AppliedPromotion] = Field([], max_length=2000)
+    checks: list[Check] = Field([], max_length=500)
     coupon_codes: list[Annotated[str, Field(max_length=40)]] = Field([], max_length=10)

@@ -5,7 +5,7 @@ import { atLeast, compare, parse, type Component, type Options } from "./totals"
 export type Part = { product_id: string; quantity: string; group: string | null };
 export type Product = {
   id: string; name: string; sku: string | null; price: string; type: string; category_id: string | null;
-  tax_category_id: string | null; parent_id: string | null; has_variants: boolean; barcodes: string[]; components: Part[]; quick_key: boolean; tracking?: "none" | "batch" | "serial";
+  tax_category_id: string | null; parent_id: string | null; has_variants: boolean; barcodes: string[]; components: Part[]; quick_key: boolean; tracking?: "none" | "batch" | "serial"; internal_ref?: string | null;
 };
 export type Verifier = { salt: string; hash: string; iterations: number };
 export type Staff = { id: string; name: string; can_discount: boolean; can_refund?: boolean; verifier: Verifier };
@@ -38,6 +38,9 @@ export type TillData = {
   discount_limit_percent: number;
   sale_fields: string[];
   orders_enabled: boolean;
+  restrictions?: { product_id: string; min_age: number; prescription_required: boolean }[];
+  /** set when the retail module is on */
+  scale?: { weight_prefix: string; price_prefix: string } | null;
   limits: { offline_max_hours: number; offline_max_sales: number };
 };
 

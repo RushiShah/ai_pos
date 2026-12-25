@@ -22,6 +22,7 @@ from app.settings_ import service as settings
 from app.org.models import Branch, Register, Warehouse
 from app.payments import service as payments
 from app.payments.models import Authorisation
+from app.pharmacy.models import Restriction
 from app.pos.devices import Till
 from app.promotions import service as promotions
 from app.sales.models import Sale, SaleLine, SaleNote, SalesDocument
@@ -152,6 +153,18 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
     return flags
 
 
+def _restricted(db: Session, tenant_id, data: SaleIn, scope) -> set[str]:
+    """A restricted item needs someone who may approve it, and a reference if it is on prescription."""
+    rules = {r.product_id: r for r in db.scalars(select(Restriction))}
+    checks = {c.line: c for c in data.checks}
+    for n, line in enumerate(data.lines):
+        rule, check = rules.get(line.product_id), checks.get(n)
+        if rule and (check is None or (rule.prescription_required and not check.reference.strip())
+                     or not may(db, tenant_id, check.confirmed_by, "sales.approve", scope)):
+            return {"restricted_unchecked"}
+    return set()
+
+
 def _payments(db: Session, data: SaleIn, customer, document, branch_id, approved: bool):
     """What may be counted as received, the holds it uses up, and anything wrong."""
     deposit = payments.paid(db, document_id=document.id) if document else Decimal(0)
@@ -231,6 +244,7 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
                    for who in (data.cashier_id, data.approved_by))
     counted, holds, problems = _payments(db, data, customer, document, register.branch_id, approved)
     flags |= problems
+    flags |= _restricted(db, till.tenant_id, data, access.Scope("register", till.register_id))
     deposit = payments.paid(db, document_id=document.id) if document else Decimal(0)
     if customer and loyalty.over_limit(db, customer,
                                        data.totals.payable - deposit - sum((c[1] for c in counted), Decimal(0))):

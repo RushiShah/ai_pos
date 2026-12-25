@@ -9,9 +9,12 @@ from sqlalchemy import select, text
 from app.core.context import Ctx
 from app.core.db import session_scope
 from app.core.errors import AppError
+from app.gym import router as gym
+from app.modules import service as modules
 from app.providers import registry
 from app.reports.models import ReportSchedule
 from app.reports.router import present, run as run_report
+from app.salon import router as salon
 from app.tenants.models import Tenant
 from app.users.models import User
 
@@ -52,12 +55,23 @@ def send_reports(tenant_id, today: date) -> int:
     return sent
 
 
+def send_reminders(tenant_id, today: date) -> int:
+    with session_scope(tenant_id) as db:
+        tenant = db.get(Tenant, tenant_id)
+        if tenant is None or tenant.status != "active":
+            return 0
+        active = modules.active_keys(db)
+        return ((salon.remind(db, tenant_id) if "salon" in active else 0)
+                + (gym.remind(db, tenant_id, today) if "gym" in active else 0))
+
+
 def run(today: date | None = None) -> int:
     today = today or date.today()
     total = 0
     for tenant_id in tenants():
         try:
             total += send_reports(tenant_id, today)
+            total += send_reminders(tenant_id, today)
         except Exception:  # one business's trouble must not stop the others
             logging.exception("jobs failed for tenant %s", tenant_id)
     return total
@@ -65,4 +79,4 @@ def run(today: date | None = None) -> int:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    logging.info("sent %s report(s)", run())
+    logging.info("sent %s message(s)", run())

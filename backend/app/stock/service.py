@@ -10,6 +10,7 @@ from app.catalog.models import BundleComponent, Product
 from app.catalog.schemas import BUNDLES
 from app.core.errors import AppError, not_found
 from app.org.models import Warehouse
+from app.pharmacy.models import Recall
 from app.settings_ import registry
 from app.stock.models import Batch, StockMovement
 
@@ -57,7 +58,8 @@ def _first_expiry(db: Session, product_id: UUID, warehouse_id: UUID, quantity: D
     rows = db.execute(select(Batch.id, func.sum(StockMovement.quantity))
                       .join(StockMovement, StockMovement.batch_id == Batch.id)
                       .where(Batch.product_id == product_id, StockMovement.warehouse_id == warehouse_id,
-                             or_(Batch.expiry.is_(None), Batch.expiry >= date.today()))
+                             or_(Batch.expiry.is_(None), Batch.expiry >= date.today()),
+                             Batch.id.not_in(select(Recall.batch_id)))
                       .group_by(Batch.id, Batch.expiry).having(func.sum(StockMovement.quantity) > 0)
                       .order_by(Batch.expiry.asc().nulls_last(), Batch.id))
     taken, left = [], quantity

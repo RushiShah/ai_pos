@@ -122,6 +122,31 @@ merged and moved. Voiding a dish already sent needs the void permission; giving 
 A recipe is a product of type kit, so selling the dish takes its ingredients from stock, and the
 **Menu margin** report shows each dish's ingredient cost. The delivery partner is simulated.
 
+**Salon, spa and appointments.** Set how long each service takes, who performs it and any deposit, then book
+in the diary. Staff and rooms cannot be double booked. Completing a visit raises its bill; a late
+cancellation or no-show turns a paid deposit into a fee (notice period: setting `salon.cancel_hours`).
+Packages are counted from what the customer has bought.
+
+**Memberships.** Make plans, sign members up and check them in by code or phone number. A renewal raises a
+bill to pay at the till; there is no automatic card charging. The door controller is simulated.
+
+**Repairs.** Take in a job, record the diagnosis and estimate, note the customer's approval, then mark it
+ready, which raises the bill. It cannot be handed over until paid. A serial under warranty is pointed out.
+
+**Retail.** Print shelf labels under **Shelf labels**. The till reads barcodes printed by a shop scale:
+13 digits of prefix (`retail.weight_prefix`, default 21, or `retail.price_prefix`, default 20), a 5-digit
+item code matching the product's SKU or internal reference, then grams or price. The live scale is simulated.
+
+**Pharmacy.** Mark restricted items; the till asks for the age or prescription check, and a manager's
+approval where the cashier may not confirm it. Recalling a batch moves it to quarantine and stops it being
+picked. These records do not by themselves satisfy any country's pharmacy law.
+
+**Wholesale.** Trade orders with minimum quantities, delivery in parts with back orders and delivery notes,
+pasted order import, payment terms and customer statements. Trade prices are price lists for the customer's
+group.
+
+Appointment and membership reminders go out when the daily job runs: `.venv\Scripts\python -m app.jobs`.
+
 ## Inventory
 
 **Stock** shows on hand, reserved by orders, available and incoming for each warehouse, with reorder points and

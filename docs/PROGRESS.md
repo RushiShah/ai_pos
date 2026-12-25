@@ -12,8 +12,8 @@ Requirements: [requirements.md](../requirements.md). Each stage is built on a br
 | | 5B staff, attendance, commission | merged |
 | | 5C expenses, finance, reports, dashboards | merged |
 | 6 Industry modules (PRD §16) | 6A restaurant | merged |
-| | 6B appointments, memberships, repairs | |
-| | 6C retail, pharmacy, wholesale | |
+| | 6B appointments, memberships, repairs | merged |
+| | 6C retail, pharmacy, wholesale | merged |
 | 7 Omnichannel, notifications, API and webhooks (PRD §17, §23, §25) | | |
 | 8 AI (PRD §19, mock provider) | | |
 | 9 Subscriptions, platform admin, country packs (PRD §24, §22), hardening (§27) | | |

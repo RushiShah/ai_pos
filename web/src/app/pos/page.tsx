@@ -38,6 +38,7 @@ export default function Till() {
   const [managing, setManaging] = useState(false);
   const [clocking, setClocking] = useState(false);
   const running = useRef(false);
+  const again = useRef(false); // "Sync now" was pressed while a sync was under way
   const failures = useRef(0);
   const nextTry = useRef(0);
   const refreshed = useRef(0);
@@ -53,7 +54,11 @@ export default function Till() {
   /** Send waiting sales and refresh the cached data. Waits longer after each failure unless forced. */
   const sync = useCallback(async (force = false) => {
     const device = await store.get<Device>("device");
-    if (!device || running.current || (!force && Date.now() < nextTry.current)) return;
+    if (running.current) {
+      again.current ||= force;
+      return;
+    }
+    if (!device || (!force && Date.now() < nextTry.current)) return;
     running.current = true;
     try {
       let contacted = false; // only a real reply from the server counts as being online
@@ -99,6 +104,10 @@ export default function Till() {
     } finally {
       running.current = false;
       await count();
+      if (again.current) {
+        again.current = false;
+        void sync(true);
+      }
     }
   }, [count]);
 

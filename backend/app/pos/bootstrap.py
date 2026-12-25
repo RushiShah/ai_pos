@@ -17,6 +17,7 @@ from app.customers.models import Customer
 from app.modules import billing, service as modules
 from app.payments import service as payments
 from app.org.models import Branch, Device, Register
+from app.pharmacy.router import restrictions
 from app.pos.devices import Till
 from app.promotions import service as promotions
 from app.settings_ import registry, service as settings
@@ -28,6 +29,9 @@ from app.users.models import User
 registry.define("pos.offline_max_hours", int, 72, ["tenant"])
 registry.define("pos.offline_max_sales", int, 500, ["tenant"])
 registry.define("pos.discount_limit_percent", Annotated[int, Field(ge=0, le=100)], 10, ["tenant", "branch"])
+
+for _kind, _prefix in (("weight", "21"), ("price", "20")):
+    registry.define(f"retail.{_kind}_prefix", Annotated[str, Field(pattern=r"^2\d$")], _prefix, ["tenant"])
 
 CACHED_CUSTOMERS = 2000  # the newest; a till holds no more of this data than it needs
 
@@ -96,6 +100,9 @@ def build(db: Session, till: Till) -> dict:
                                           .order_by(Customer.created_at.desc()).limit(CACHED_CUSTOMERS))],
         "promotions": promotions.for_till(db, branch.id),
         "loyalty": value("loyalty.enabled"),
+        "scale": {k: value(f"retail.{k}") for k in ("weight_prefix", "price_prefix")}
+                 if "retail" in modules.active_keys(db) else None,
+        "restrictions": restrictions(db) if "pharmacy" in modules.active_keys(db) else [],
         "discount_limit_percent": value("pos.discount_limit_percent"),
         "sale_fields": value("pos.sale_fields"),
         "orders_enabled": value("sales.orders_enabled") or bool(modules.active_keys(db) & billing.BILLING_MODULES),

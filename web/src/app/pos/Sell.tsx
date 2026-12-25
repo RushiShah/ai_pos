@@ -7,6 +7,7 @@ import { deviceApi, uuid7 } from "@/lib/pos/device";
 import { releaseHolds } from "@/lib/pos/holds";
 import { applyPromotions } from "@/lib/pos/promotions";
 import { quotedPrice } from "@/lib/pos/quoted";
+import { readScale } from "@/lib/pos/scale";
 import * as store from "@/lib/pos/store";
 import type { Tender } from "@/lib/pos/tender";
 import { amount, atLeast, calculate, difference, overLimit, sum, type Options } from "@/lib/pos/totals";
@@ -18,7 +19,8 @@ import { Receipt } from "./Receipt";
 import { Returns } from "./Returns";
 
 /** `price` is set only when the cashier changed it. */
-type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string; serials?: string; quoted?: string };
+type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string; serials?: string; quoted?: string;
+  checked?: boolean; reference?: string };
 type Loaded = { id: string; number: string; valid_until: string; deposit: string; lines: any[] };
 type Basket = {
   items: Item[]; discount: string; customerId?: string; name: string; phone: string; note: string; channel: string;
@@ -119,12 +121,17 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
   // an approval covers exactly what the manager saw
   const seen = JSON.stringify([basket.items, basket.discount]);
   const needsApproval = !cashier.can_discount && !!priced && (priced.lines.some((l) => l.override) ||
+    basket.items.some((i) => data.restrictions?.some((r) => r.product_id === i.product_id)) ||
     overLimit(priced.byHand, priced.orderDiscount, data.discount_limit_percent ?? 0));
   const approvedBy = approval?.of === seen ? approval.by : undefined;
   const deposit = basket.document?.deposit ?? "0";
   const methods = data.payment_methods ?? [{ key: "cash", name: "Cash", needs_reference: false }];
   const usable = connected ? methods : methods.filter((m) => m.key === "cash"); // offline takes cash only
-  const ready = !!basket.items.length && !problem && !stopped;
+  const ready = !!basket.items.length && !problem && !stopped &&
+    !basket.items.some((i) => {
+      const rule = data.restrictions?.find((r) => r.product_id === i.product_id);
+      return rule && (!i.checked || (rule.prescription_required && !i.reference?.trim()));
+    });
   const pay = () => setDialog(needsApproval && !approvedBy ? "approve" : "pay");
 
   useEffect(() => {
@@ -136,7 +143,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
     return () => removeEventListener("keydown", keys);
   });
 
-  const add = (product: Product, choices: string[] = []) => {
+  const add = (product: Product, choices: string[] = [], count = 1) => {
     setReceipt(undefined);
     setNotice("");
     if (product.components.some((c) => c.group) && !choices.length) return setConfigure(product);
@@ -144,10 +151,10 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
       const same = b.items.find((i) => i.product_id === product.id && i.choices.join() === choices.join() &&
         !i.discount && i.price === undefined);
       if (same) {
-        const quantity = String(Math.round((Number(same.quantity || 0) + 1) * 1000) / 1000);
+        const quantity = String(Math.round((Number(same.quantity || 0) + count) * 1000) / 1000);
         return { ...b, items: b.items.map((i) => (i === same ? { ...i, quantity } : i)) };
       }
-      return { ...b, items: [...b.items, { key: uuid7(), product_id: product.id, quantity: "1", discount: "", choices }] };
+      return { ...b, items: [...b.items, { key: uuid7(), product_id: product.id, quantity: String(count), discount: "", choices }] };
     });
     setText("");
     search.current?.focus();
@@ -173,12 +180,20 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
   const buyer = () => (basket.name.trim() || basket.customerId
     ? { id: basket.customerId ?? uuid7(), name: basket.name.trim(), phone: basket.phone.trim() } : null);
 
+  const rules = new Map((data.restrictions ?? []).map((r) => [r.product_id, r]));
+  const restricted = basket.items.map((item, line) => ({ item, line, rule: rules.get(item.product_id) }))
+    .filter((x) => x.rule);
+  const unchecked = restricted.find((x) => !x.item.checked ||
+    (x.rule!.prescription_required && !x.item.reference?.trim()));
+
   const saleBody = (count: number, at: Date, sold: ReturnType<typeof price>, payments: Tender["payments"],
     tendered: string) => ({
     id: uuid7(), number: `${data.branch.code}-${data.register.code}-${data.device.number}-${String(count).padStart(5, "0")}`,
     cashier_id: cashier.id, approved_by: approvedBy ?? null, sold_at: at.toISOString(), currency,
     lines: sold.lines, options: sold.options, order_discount: sold.orderDiscount,
     ...(basket.seller ? { salesperson_id: basket.seller } : {}),
+    ...(restricted.length ? { checks: restricted.map(({ item, line }) => ({ line, reference: item.reference?.trim() ?? "",
+      confirmed_by: cashier.can_discount ? cashier.id : approvedBy })) } : {}),
     ...(sold.offers.length ? { promotions: sold.offers, coupon_codes: sold.codes } : {}),
     totals: { net: sold.totals.net, taxes: sold.totals.taxes, total: sold.totals.total, payable: sold.totals.payable },
     tendered, payments, ...(shiftId ? { shift_id: shiftId } : {}), note: basket.note, channel: basket.channel,
@@ -275,7 +290,10 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
           e.preventDefault();
           const code = text.trim();
           const exact = sellable.find((p) => p.barcodes.includes(code) || p.sku?.toLowerCase() === code.toLowerCase());
-          if (exact ?? (found.length === 1 && wanted)) add(exact ?? found[0]);
+          const weighed = !exact && data.scale
+            ? readScale(code, data.scale, sellable, (p) => listed(p, "1"), places) : undefined;
+          if (weighed) add(weighed.product, [], Number(weighed.quantity));
+          else if (exact ?? (found.length === 1 && wanted)) add(exact ?? found[0]);
           else if (wanted && !found.length) setError(`Nothing matches “${code}”`);
         }}>
           <div className="field">
@@ -349,6 +367,9 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 {products.get(item.product_id)!.tracking === "serial" && <Field label="Serial numbers"
                   aria-label={`Serial numbers of ${name}`} value={item.serials ?? ""}
                   onChange={(e) => change(item.key, { serials: e.target.value })} />}
+                {data.scale && <button type="button" className="secondary" aria-label={`Read the scale for ${name}`}
+                  onClick={() => change(item.key, { quantity: (0.1 + Math.random() * 1.9).toFixed(3) })}>
+                  Scale (simulated)</button>}
                 <Field label="Discount" aria-label={`Discount on ${name}`} inputMode="decimal"
                   value={item.discount} onChange={(e) => change(item.key, { discount: e.target.value })} />
                 {!editing.includes(item.key) && <button type="button" className="secondary"
@@ -361,6 +382,16 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                     else reset();
                   }}>Remove</button>
               </div>
+              {rules.has(item.product_id) && <div className="row end">
+                <label className="row"><input type="checkbox" checked={!!item.checked}
+                  onChange={(e) => change(item.key, { checked: e.target.checked })} />
+                  {rules.get(item.product_id)!.min_age
+                    ? `Customer is ${rules.get(item.product_id)!.min_age} or older` : "Restricted item checked"}
+                </label>
+                {rules.get(item.product_id)!.prescription_required && <Field label="Prescription reference"
+                  aria-label={`Prescription reference for ${name}`} maxLength={100} value={item.reference ?? ""}
+                  onChange={(e) => change(item.key, { reference: e.target.value })} />}
+              </div>}
             </div>
           );
         })}
@@ -400,6 +431,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
             </div>
           </details>
           {problem && <Problem text={problem} />}
+          {unchecked && <p role="status">Complete the check on {products.get(unchecked.item.product_id)!.name} before paying</p>}
           {priced && (
             <dl className="totals">
               {priced.offers.map((o, n) => <div key={n}><dt>{o.name}: {priced!.lines[o.line].name}</dt>
