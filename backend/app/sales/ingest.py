@@ -15,6 +15,9 @@ from app.catalog.models import BundleComponent, Product
 from app.catalog.schemas import BUNDLES
 from app.core.errors import AppError, not_found
 from app.core.model import now
+from app.customers import router as customers
+from app.customers.models import Customer
+from app.settings_ import service as settings
 from app.org.models import Register, Warehouse
 from app.pos.devices import Till
 from app.sales.models import Sale, SaleLine, SaleNote
@@ -50,7 +53,34 @@ def _same_taxes(sold: list, expected: list) -> bool:
     return [key(c.model_dump()) for c in sold] == [key(c) for c in expected]
 
 
-def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id) -> set[str]:
+def _customer(db: Session, tenant_id, data: SaleIn) -> Customer | None:
+    """The buyer named on the sale, creating one a till added while offline."""
+    ref = data.customer
+    if ref is None:
+        return None
+    found = (ref.id and db.get(Customer, ref.id)) or (ref.phone and customers.by_phone(db, ref.phone))
+    if found or not ref.name.strip():
+        return found or None
+    row = Customer(tenant_id=tenant_id, name=ref.name.strip(), phone=ref.phone.strip() or None,
+                   **({"id": ref.id} if ref.id else {}))
+    db.add(row)
+    db.flush()
+    return row
+
+
+def _may(db: Session, tenant_id, user_id, permission: str, scope) -> bool:
+    user = user_id and db.get(User, user_id)
+    return bool(user) and user.status == "active" and access.can(
+        db, Ctx(tenant_id, user_id, None, None), permission, scope)
+
+
+def _discount_percent(data: SaleIn) -> Decimal:
+    gross = sum((line.quantity * line.unit_price for line in data.lines), Decimal(0))
+    given = sum((line.discount for line in data.lines), data.order_discount)
+    return given * 100 / gross if gross else Decimal(100 if given else 0)
+
+
+def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, customer) -> set[str]:
     flags = set()
     tenant = db.get(Tenant, till.tenant_id)
     if till.revoked:
@@ -64,13 +94,13 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id) -> 
     if data.tendered < data.totals.payable:
         flags.add("underpaid")
 
-    cashier = db.get(User, data.cashier_id)
-    ctx = Ctx(till.tenant_id, data.cashier_id, None, None)
     scope = access.Scope("register", till.register_id)
-    if cashier.status != "active" or not access.can(db, ctx, "sales.create", scope):
+    if not _may(db, till.tenant_id, data.cashier_id, "sales.create", scope):
         flags.add("cashier_not_permitted")
-    elif (data.order_discount or any(line.discount for line in data.lines)) and not access.can(
-            db, ctx, "sales.approve", scope):
+    approved = any(_may(db, till.tenant_id, who, "sales.approve", scope)
+                   for who in (data.cashier_id, data.approved_by))
+    limit = settings.get(db, "pos.discount_limit_percent", branch_id=branch_id)
+    if not approved and _discount_percent(data) > limit:
         flags.add("discount_not_permitted")
 
     day = data.sold_at.astimezone(ZoneInfo(tenant.timezone)).date()  # the business's own calendar
@@ -78,10 +108,15 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id) -> 
         product = products[line.product_id]
         if product.archived_at:
             flags.add("product_archived")
-        if line.unit_price != pricing.price_for(db, product, branch_id=branch_id, quantity=line.quantity,
-                                                at=data.sold_at):
+        listed = pricing.price_for(db, product, branch_id=branch_id, quantity=line.quantity, at=data.sold_at,
+                                   customer_group=customer.price_group if customer else None)
+        if line.override:
+            if not approved:
+                flags.add("override_not_permitted")
+        elif line.unit_price != listed:
             flags.add("price_differs")
-        expected = tax.components_for(db, product.tax_category_id, day) if product.tax_category_id else []
+        exempt = customer is not None and customer.tax_exempt
+        expected = [] if exempt or not product.tax_category_id else tax.components_for(db, product.tax_category_id, day)
         if not _same_taxes(line.components, expected):
             flags.add("tax_differs")
     return flags
@@ -120,9 +155,10 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
         products[product.id] = product
 
     register = db.get(Register, till.register_id)
-    flags = _flags(db, till, data, products, register.branch_id)
+    customer = _customer(db, till.tenant_id, data)
+    flags = _flags(db, till, data, products, register.branch_id, customer)
     sale = Sale(id=data.id, tenant_id=till.tenant_id, number=data.number, branch_id=register.branch_id,
-                register_id=register.id, device_id=till.device_id, cashier_id=data.cashier_id, sold_at=data.sold_at,
+                register_id=register.id, device_id=till.device_id, cashier_id=data.cashier_id, customer_id=customer and customer.id, sold_at=data.sold_at,
                 currency=data.currency, total=data.totals.payable, tendered=data.tendered,
                 payload=data.model_dump(mode="json"), payload_hash=digest, flags=[])
 
@@ -147,8 +183,9 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
     db.add(sale)
     db.flush()
     db.add_all(SaleLine(tenant_id=till.tenant_id, sale_id=sale.id,
-                        **line.model_dump(exclude={"choices", "components"}),
+                        **line.model_dump(exclude={"choices", "components", "override"}),
                         components=[c.model_dump(mode="json") for c in line.components]) for line in data.lines)
     audit.record(db, tenant_id=till.tenant_id, actor_id=data.cashier_id, action="sale.complete", entity_type="sale",
-                 entity_id=sale.id, after={"number": sale.number, "total": str(sale.total), "flags": sale.flags})
+                 entity_id=sale.id, after={"number": sale.number, "total": str(sale.total), "flags": sale.flags,
+                                             "approved_by": data.approved_by})
     return sale, None

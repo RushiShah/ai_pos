@@ -22,6 +22,7 @@ class Line(BaseModel):
     unit_price: Money
     discount: Money = Decimal(0)
     components: list[Component] = Field([], max_length=10)
+    override: bool = False  # the cashier changed the price
     choices: list[UUID] = []  # alternatives picked inside a configurable bundle
 
 
@@ -40,7 +41,8 @@ class Totals(BaseModel):
     payable: Money
 
 
-class Customer(BaseModel):
+class CustomerRef(BaseModel):
+    id: UUID | None = None
     name: str = Field("", max_length=200)
     phone: str = Field("", max_length=50)
 
@@ -54,9 +56,10 @@ class SaleIn(BaseModel):
     lines: list[Line] = Field(min_length=1, max_length=500)
     options: Options
     order_discount: Money = Decimal(0)
+    approved_by: UUID | None = None
     totals: Totals
     tendered: Money
-    customer: Customer | None = None
+    customer: CustomerRef | None = None
     note: str = Field("", max_length=500)
     order_type: str = Field("", max_length=50)
     channel: Literal["in_store", "online", "delivery", "phone", "other"] = "in_store"

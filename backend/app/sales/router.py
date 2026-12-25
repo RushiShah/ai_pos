@@ -44,7 +44,7 @@ def submit(data: SaleIn, till: devices.Till = Depends(devices.identify)):
 def _summary(db, s: Sale) -> dict:
     return {"cashier": db.get(User, s.cashier_id).name,
             "id": s.id, "number": s.number, "sold_at": s.sold_at, "total": str(s.total), "currency": s.currency,
-            "branch_id": s.branch_id, "cashier_id": s.cashier_id, "flags": s.flags}
+            "branch_id": s.branch_id, "customer_id": s.customer_id, "customer": (s.payload["customer"] or {}).get("name") or None, "cashier_id": s.cashier_id, "flags": s.flags}
 
 
 def _get(db, ctx, id: UUID, permission: str = "sales.view") -> Sale:
@@ -76,7 +76,7 @@ def one(id: UUID, ctx: CurrentCtx, db: Db):
     notes = db.scalars(select(SaleNote).where(SaleNote.sale_id == id)).all()
     data = sale.payload
     return {**_summary(db, sale), "lines": data["lines"], "totals": data["totals"], "tendered": data["tendered"],
-            "customer": data["customer"], "note": data["note"],
+            "buyer": data["customer"], "note": data["note"],
             "conflicts": sum(n.kind == "conflict" for n in notes),
             "resolutions": [n.detail["note"] for n in notes if n.kind == "resolved"]}
 

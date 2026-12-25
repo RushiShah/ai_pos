@@ -1,5 +1,8 @@
 """Everything a till needs to sell with no network."""
+from typing import Annotated
+
 from fastapi.encoders import jsonable_encoder
+from pydantic import Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -9,6 +12,7 @@ from app.catalog import service as catalog
 from app.catalog.models import Category, PriceEntry, PriceList, Product
 from app.core.context import Ctx
 from app.core.reference import minor_units
+from app.customers.models import Customer
 from app.org.models import Branch, Device, Register
 from app.pos.devices import Till
 from app.settings_ import registry, service as settings
@@ -18,6 +22,9 @@ from app.users.models import User
 
 registry.define("pos.offline_max_hours", int, 72, ["tenant"])
 registry.define("pos.offline_max_sales", int, 500, ["tenant"])
+registry.define("pos.discount_limit_percent", Annotated[int, Field(ge=0, le=100)], 10, ["tenant", "branch"])
+
+CACHED_CUSTOMERS = 2000  # the newest; a till holds no more of this data than it needs
 
 
 def staff_ctx(till: Till, user_id) -> Ctx:
@@ -35,8 +42,7 @@ def build(db: Session, till: Till) -> dict:
     described = catalog.describe(db, products, with_cost=False)
 
     lists = db.scalars(select(PriceList).where(
-        or_(PriceList.branch_id.is_(None), PriceList.branch_id == branch.id),
-        PriceList.customer_group.is_(None))).all()
+        or_(PriceList.branch_id.is_(None), PriceList.branch_id == branch.id))).all()
     entries = db.scalars(select(PriceEntry).where(PriceEntry.list_id.in_([p.id for p in lists]))).all()
 
     staff = []
@@ -59,6 +65,7 @@ def build(db: Session, till: Till) -> dict:
         "products": described,
         "categories": [{"id": c.id, "name": c.name} for c in db.scalars(select(Category).order_by(Category.name))],
         "price_lists": [{"id": p.id, "branch_id": p.branch_id, "starts_at": p.starts_at, "ends_at": p.ends_at,
+                         "customer_group": p.customer_group,
                          "prices": [{"product_id": e.product_id, "price": str(e.price),
                                      "min_quantity": str(e.min_quantity)} for e in entries if e.list_id == p.id]}
                         for p in lists],
@@ -66,6 +73,11 @@ def build(db: Session, till: Till) -> dict:
         "tax_options": {"inclusive": value("tax.prices_include_tax"), "rounding": value("tax.rounding_mode"),
                         "level": value("tax.rounding_level"), "cash_step": value("tax.cash_rounding_step")},
         "staff": staff,
+        "customers": [{"id": c.id, "name": c.name, "phone": c.phone, "price_group": c.price_group,
+                       "tax_exempt": c.tax_exempt}
+                      for c in db.scalars(select(Customer).where(Customer.archived_at.is_(None))
+                                          .order_by(Customer.created_at.desc()).limit(CACHED_CUSTOMERS))],
+        "discount_limit_percent": value("pos.discount_limit_percent"),
         "limits": {"offline_max_hours": value("pos.offline_max_hours"),
                    "offline_max_sales": value("pos.offline_max_sales")},
     })

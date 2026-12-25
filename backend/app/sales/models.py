@@ -17,6 +17,7 @@ class Sale(TenantMixin, Base):
     register_id: Mapped[UUID]
     device_id: Mapped[UUID]
     cashier_id: Mapped[UUID]
+    customer_id: Mapped[UUID | None]
     sold_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     currency: Mapped[str]
     total: Mapped[Decimal] = mapped_column(Numeric(19, 4))

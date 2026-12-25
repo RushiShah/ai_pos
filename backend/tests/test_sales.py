@@ -80,7 +80,7 @@ def test_wrong_totals_archived_product_underpayment_and_revoked_device(signup, a
 def test_cashier_without_permission_or_discount_right_is_flagged(signup, member, app):
     owner, item, till = shop(signup, app)
     cashier = member(owner, "c@a.com")
-    a = sale(till, cashier, item, discount="5")
+    a = sale(till, cashier, item, discount="15")
     assert submit(till, a).json()["flags"] == ["discount_not_permitted"]
     auditor = member(owner, "au@a.com", "Auditor")
     assert submit(till, sale(till, auditor, item)).json()["flags"] == ["cashier_not_permitted"]
@@ -148,3 +148,27 @@ def test_a_tiny_weighed_bundle_still_syncs(signup, app):
     owner, item, till = shop(signup, app)
     pack = product(owner, "Pinch", type="bundle", components=[{"product_id": item["id"], "quantity": "0.001"}])
     assert submit(till, sale(till, owner, pack, "0.001")).status_code == 200
+
+
+def test_small_discounts_need_nobody_and_large_ones_or_new_prices_need_an_approver(signup, member, app):
+    owner, item, till = shop(signup, app)
+    cashier = member(owner, "c@a.com")
+    flags_of = lambda **kw: submit(till, sale(till, cashier, item, **kw)).json()["flags"]
+    assert flags_of(discount="10") == []
+    assert flags_of(order_discount="11") == ["discount_not_permitted"]
+    assert flags_of(discount="11", approved_by=owner.user["id"]) == []
+    assert flags_of(discount="11", approved_by=cashier.user["id"]) == ["discount_not_permitted"]
+    override = sale(till, cashier, item, price="70")
+    override["lines"][0]["override"] = True
+    assert submit(till, override).json()["flags"] == ["override_not_permitted"]
+    approved = sale(till, cashier, item, price="70", approved_by=owner.user["id"])
+    approved["lines"][0]["override"] = True
+    assert submit(till, approved).json()["flags"] == []
+
+
+def test_the_discount_limit_is_the_business_setting(signup, member, app):
+    owner, item, till = shop(signup, app)
+    assert owner.put(f"{API}/settings/pos.discount_limit_percent", json={"value": 0}).status_code == 200
+    body = sale(till, member(owner, "c@a.com"), item, discount="1")
+    assert submit(till, body).json()["flags"] == ["discount_not_permitted"]
+    assert till.get(f"{API}/pos/bootstrap").json()["discount_limit_percent"] == 0
