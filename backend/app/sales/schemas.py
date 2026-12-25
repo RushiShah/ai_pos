@@ -47,6 +47,14 @@ class CustomerRef(BaseModel):
     phone: str = Field("", max_length=50)
 
 
+class PaymentIn(BaseModel):
+    id: UUID
+    method: Name
+    amount: Money = Field(gt=0)
+    reference: str = Field("", max_length=100)
+    authorisation_id: UUID | None = None  # for methods that are confirmed before the sale
+
+
 class SaleIn(BaseModel):
     id: UUID
     number: Name
@@ -58,7 +66,8 @@ class SaleIn(BaseModel):
     order_discount: Money = Decimal(0)
     approved_by: UUID | None = None
     totals: Totals
-    tendered: Money
+    tendered: Money  # cash handed over
+    payments: list[PaymentIn] = Field([], max_length=20)  # empty: all cash
     customer: CustomerRef | None = None
     note: str = Field("", max_length=500)
     fields: dict[Name, Annotated[str, Field(max_length=200)]] = Field({}, max_length=10)

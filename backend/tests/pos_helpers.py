@@ -50,3 +50,12 @@ def sale(till, cashier, item, quantity="1", price=None, components=(), discount=
 
 def submit(till, body):
     return till.post(f"{API}/pos/sales", json=body)
+
+
+def pay(method="cash", amount="100.00", **extra):
+    return {"id": str(new_id()), "method": method, "amount": amount, **extra}
+
+
+def methods(owner, *names):
+    r = owner.put(f"{API}/settings/payments.methods", json={"value": list(names)})
+    assert r.status_code == 200, r.text

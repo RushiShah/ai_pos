@@ -22,8 +22,11 @@ from app.core.ids import new_id
 from app.core.types import Money, Quantity
 from app.customers.models import Customer
 from app.org.models import Branch, LegalEntity, Register
+from app.payments import service as payments
+from app.payments.router import TillReceived, check_method, till_guard
 from app.pos import devices
 from app.sales import ingest
+from app.payments.models import Payment
 from app.sales.models import Cancellation, Invoice, Sale, SalesDocument
 from app.sales.router import _get, receipt_text
 from app.settings_ import registry, service as settings
@@ -130,6 +133,7 @@ def _document(db: Session, d: SalesDocument) -> dict:
     days = settings.get(db, "sales.quote_valid_days")
     return {"id": d.id, "kind": d.kind, "number": d.number, "status": d.status, "created_at": d.created_at,
             "valid_until": d.created_at + timedelta(days=days), "total": str(d.total), "note": d.note,
+            "deposit": payments.money(db, d.tenant_id, payments.paid(db, document_id=d.id)),
             "lines": d.lines, "customer": customer and {"id": customer.id, "name": customer.name,
                                                         "phone": customer.phone}}
 
@@ -202,10 +206,31 @@ def cancel_document(id: UUID, ctx: CurrentCtx, db: Db):
     access.require(db, ctx, "sales.edit", access.Scope("branch", row.branch_id))
     if row.status != "open":
         raise AppError(409, "not_open", "Only an open quote or order can be cancelled")
+    if payments.paid(db, document_id=id):
+        raise AppError(409, "has_deposit", "A deposit was taken. It can be cancelled once refunds are available.")
     row.status = "cancelled"
     audit.record(db, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, action="document.cancel",
                  entity_type="sales_document", entity_id=id, ip=ctx.ip)
     return {"ok": True}
+
+
+@router.post("/pos/documents/{id}/deposit")
+def deposit(id: UUID, data: TillReceived, till: devices.Till = Depends(devices.identify)):
+    with session_scope(till.tenant_id) as db:
+        register = till_guard(db, till, data.cashier_id)
+        row = db.get(SalesDocument, id, with_for_update=True)
+        if row is None or row.branch_id != register.branch_id:
+            raise not_found()
+        if not db.scalar(select(Payment.id).where(Payment.id == data.id)):
+            check_method(db, register.branch_id, data.method)
+            if row.kind != "order" or row.status != "open":
+                raise AppError(409, "not_open", "A deposit is taken on an open sales order")
+            if payments.paid(db, document_id=id) + data.amount > row.total:
+                raise AppError(422, "validation_error", "That is more than the order")
+            payments.receive(db, till.tenant_id, id=data.id, method=data.method, amount=data.amount,
+                             reference=data.reference, branch_id=register.branch_id, register_id=register.id,
+                             received_by=data.cashier_id, document_id=id)
+        return _document(db, row)
 
 
 # --- invoices ---

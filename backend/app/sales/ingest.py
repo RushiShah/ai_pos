@@ -19,6 +19,8 @@ from app.customers import router as customers
 from app.customers.models import Customer
 from app.settings_ import service as settings
 from app.org.models import Branch, Register, Warehouse
+from app.payments import service as payments
+from app.payments.models import Authorisation
 from app.pos.devices import Till
 from app.sales.models import Sale, SaleLine, SaleNote, SalesDocument
 from app.sales.schemas import CustomerRef, SaleIn
@@ -113,9 +115,6 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
         flags.add("currency_differs")
     if not _totals_match(data):
         flags.add("totals_differ")
-    if data.tendered < data.totals.payable:
-        flags.add("underpaid")
-
     scope = access.Scope("register", till.register_id)
     if not may(db, till.tenant_id, data.cashier_id, "sales.create", scope):
         flags.add("cashier_not_permitted")
@@ -142,6 +141,40 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
         if not _same_taxes(line.components, expected):
             flags.add("tax_differs")
     return flags
+
+
+def _payments(db: Session, data: SaleIn, customer, document, branch_id, approved: bool):
+    """What may be counted as received, the holds it uses up, and anything wrong."""
+    deposit = payments.paid(db, document_id=document.id) if document else Decimal(0)
+    owed = data.totals.payable - deposit
+    flags, counted, holds = set(), [], []
+    if not data.payments:  # a till that only takes cash
+        cash = min(data.tendered, owed)
+        if cash > 0:
+            counted.append(("cash", cash, "", None))
+        received, short = cash, cash < owed
+    else:
+        for payment in data.payments:
+            if not payments.enabled(db, branch_id, payment.method):
+                flags.add("method_not_allowed")
+            if payment.method in payments.AUTHORISED:
+                hold = payment.authorisation_id and db.scalar(select(Authorisation).where(
+                    Authorisation.id == payment.authorisation_id).with_for_update())
+                if (not hold or hold in holds or hold.status != "approved" or hold.method != payment.method
+                        or hold.amount != payment.amount):
+                    flags.add("payment_unconfirmed")
+                    continue  # never counted as received
+                holds.append(hold)
+            counted.append((payment.method, payment.amount, payment.reference, payment.id))
+        received = sum((c[1] for c in counted), Decimal(0))
+        short = received < owed
+        if received > owed:
+            flags.add("overpaid")
+    cash_missing = sum((p.amount for p in data.payments if p.method == "cash"), Decimal(0)) > data.tendered
+    # leaving a balance is allowed for a known customer, with someone who may approve it
+    if cash_missing or (short and not (customer and approved)):
+        flags.add("underpaid")
+    return counted, holds, flags
 
 
 def _deductions(db: Session, data: SaleIn, products: dict):
@@ -180,8 +213,14 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
     customer = find_customer(db, till.tenant_id, data.customer)
     document, quoted = _quoted(db, data, register.branch_id)
     flags = _flags(db, till, data, products, register.branch_id, customer, quoted)
-    if data.document_id and document is None:
+    if document and not {q["product_id"] for q in document.lines} & {str(i) for i in products}:
+        document = None  # a sale with nothing from the quote is not that quote
+    elif data.document_id and document is None:
         flags.add("document_already_used")
+    approved = any(may(db, till.tenant_id, who, "sales.approve", access.Scope("register", till.register_id))
+                   for who in (data.cashier_id, data.approved_by))
+    counted, holds, problems = _payments(db, data, customer, document, register.branch_id, approved)
+    flags |= problems
     sale = Sale(id=data.id, tenant_id=till.tenant_id, number=data.number, branch_id=register.branch_id,
                 register_id=register.id, device_id=till.device_id, cashier_id=data.cashier_id, customer_id=customer and customer.id, sold_at=data.sold_at,
                 currency=data.currency, total=data.totals.payable, tendered=data.tendered,
@@ -205,11 +244,18 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
         flags.add("stock_negative")
 
     sale.flags = sorted(flags)
-    # a sale with nothing from the quote is not that quote
-    if document and {q["product_id"] for q in document.lines} & {str(i) for i in products}:
+    if document:
         document.status, document.sale_id = "converted", data.id
     db.add(sale)
     db.flush()
+    if document:
+        payments.attach_deposits(db, document.id, sale.id)
+    for method, amount, reference, id in counted:
+        payments.receive(db, till.tenant_id, id=id, method=method, amount=amount, reference=reference,
+                         branch_id=register.branch_id, register_id=register.id, received_by=data.cashier_id,
+                         sale_id=sale.id)
+    for hold in holds:
+        hold.status, hold.sale_id = "used", sale.id
     db.add_all(SaleLine(tenant_id=till.tenant_id, sale_id=sale.id,
                         **line.model_dump(exclude={"choices", "components", "override"}),
                         components=[c.model_dump(mode="json") for c in line.components]) for line in data.lines)

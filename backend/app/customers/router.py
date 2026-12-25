@@ -13,6 +13,7 @@ from app.core.errors import AppError, not_found
 from app.core.model import now
 from app.customers.models import Customer
 from app.org.router import serialise
+from app.payments import service as payments
 
 router = APIRouter(tags=["customers"])
 
@@ -62,7 +63,8 @@ def customers(ctx: CurrentCtx, db: Db, search: str = ""):
     if search:
         query = query.where(or_(Customer.name.icontains(search, autoescape=True),
                                 Customer.phone.icontains(search, autoescape=True)))
-    return [serialise(c) for c in db.scalars(query.order_by(Customer.name).limit(500))]
+    return [serialise(c) | {"credit": payments.money(db, ctx.tenant_id, payments.value_of(db, c.id))}
+            for c in db.scalars(query.order_by(Customer.name).limit(500))]
 
 
 @router.post("/customers", status_code=201)

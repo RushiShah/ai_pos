@@ -5,7 +5,10 @@ from sqlalchemy import text
 
 PUBLIC = {
     "/health", "/reference", "/dev/outbox", "/auth/signup", "/auth/login", "/auth/accept-invite",
-    "/pos/bootstrap", "/pos/sales", "/pos/cancellations", "/pos/documents", "/pos/sales/{id}/receipt",  # device token, checked in test_pos
+    "/pos/bootstrap", "/pos/sales", "/pos/cancellations", "/pos/documents",
+    "/pos/authorisations", "/pos/authorisations/{id}", "/pos/authorisations/{id}/reverse", "/pos/gift-cards",
+    "/pos/gift-cards/{code}", "/pos/customers/{id}/topup", "/pos/balances", "/pos/sales/{id}/payments",
+    "/pos/documents/{id}/deposit", "/pos/sales/{id}/receipt",  # device token, checked in test_pos
     "/auth/forgot-password", "/auth/reset-password", "/auth/sso/mock/start", "/auth/sso/mock/callback",
 }
 # sign-in tables: read before the tenant is known, touched only by app.auth

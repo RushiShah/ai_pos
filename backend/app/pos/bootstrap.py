@@ -13,6 +13,7 @@ from app.catalog.models import Category, PriceEntry, PriceList, Product
 from app.core.context import Ctx
 from app.core.reference import minor_units
 from app.customers.models import Customer
+from app.payments import service as payments
 from app.org.models import Branch, Device, Register
 from app.pos.devices import Till
 from app.settings_ import registry, service as settings
@@ -72,6 +73,7 @@ def build(db: Session, till: Till) -> dict:
         "tax_categories": tax.listing(db),
         "tax_options": {"inclusive": value("tax.prices_include_tax"), "rounding": value("tax.rounding_mode"),
                         "level": value("tax.rounding_level"), "cash_step": value("tax.cash_rounding_step")},
+        "payment_methods": payments.methods(db, branch.id),
         "staff": staff,
         "customers": [{"id": c.id, "name": c.name, "phone": c.phone, "price_group": c.price_group,
                        "tax_exempt": c.tax_exempt}
