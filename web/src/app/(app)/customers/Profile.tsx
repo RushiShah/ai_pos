@@ -51,6 +51,20 @@ export function Profile({ id, onClose, onChange }: { id: string; onClose: () => 
           <Field label="Rating out of 5 (optional)" name="rating" type="number" min={1} max={5} />
           <button className="secondary" disabled={action.busy}>Add note</button>
         </form>}
+        {(can("customers.export") || can("tenant.administer")) && <>
+          <h3>Their data</h3>
+          {can("customers.export") && <a href={`/api/v1/customers/${id}/data`} download="customer-data.json">
+            Download everything held about them</a>}
+          {can("tenant.administer") && <form className="row end" onSubmit={action.submit(async (v) => {
+            await api(`/customers/${id}/erase`, { body: { confirm: v.confirm } });
+            await onChange();
+            onClose();
+          })}>
+            <Field label="Type their name to erase their personal data" name="confirm" required />
+            <button className="danger" disabled={action.busy}>Erase for good</button>
+          </form>}
+          <p>Erasing removes name, contact details and notes. Sales and invoices stay, as accounts must.</p>
+        </>}
         {action.error && <Problem text={action.error} />}
       </div>}
     </Dialog>

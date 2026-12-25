@@ -85,6 +85,7 @@ class RuleIn(BaseModel):
     product_id: UUID | None = None
     category_id: UUID | None = None
     user_id: UUID | None = None
+    monthly_target: Money | None = None
 
 
 class RulePatch(BaseModel):

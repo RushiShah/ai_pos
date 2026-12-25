@@ -64,6 +64,14 @@ class Barcode(TenantMixin, Base):
     code: Mapped[str]
 
 
+class ProductAttachment(TenantMixin, Base):
+    __tablename__ = "product_attachments"
+    product_id: Mapped[UUID]
+    name: Mapped[str]
+    content_type: Mapped[str]
+    size: Mapped[int]
+
+
 class BundleComponent(TenantMixin, Base):
     __tablename__ = "bundle_components"
     bundle_id: Mapped[UUID]

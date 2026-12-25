@@ -10,7 +10,7 @@ import { quotedPrice } from "@/lib/pos/quoted";
 import { readScale } from "@/lib/pos/scale";
 import * as store from "@/lib/pos/store";
 import type { Tender } from "@/lib/pos/tender";
-import { amount, atLeast, calculate, difference, overLimit, sum, type Options } from "@/lib/pos/totals";
+import { amount, atLeast, calculate, difference, overLimit, sum, type Options, forBuyer } from "@/lib/pos/totals";
 import { Approve, CancelBasket, Configure, Documents, RefundOrder } from "./dialogs";
 import { Balances, TakeMoney } from "./Money";
 import { Pay } from "./Pay";
@@ -86,7 +86,8 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
         product_id: product.id, name: product.name, sku: product.sku, quantity,
         unit_price: changed ?? listed(product, quantity, at, item), override: changed !== null,
         discount: amount(item.discount || "0", places) ?? "0",
-        components: customer?.tax_exempt ? [] : componentsFor(data, product.tax_category_id, at), choices: item.choices,
+        components: forBuyer(componentsFor(data, product.tax_category_id, at), customer, data.tax_region ?? ""),
+        choices: item.choices,
         ...(item.serials?.trim() ? { serials: item.serials.split(",").map((s) => s.trim()).filter(Boolean) } : {}),
       };
     });
@@ -189,7 +190,8 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
 
   const saleBody = (count: number, at: Date, sold: ReturnType<typeof price>, payments: Tender["payments"],
     tendered: string) => ({
-    id: uuid7(), number: `${data.branch.code}-${data.register.code}-${data.device.number}-${String(count).padStart(5, "0")}`,
+    id: uuid7(), number: [data.receipt_prefix, data.branch.code, data.register.code, data.device.number,
+      String(count).padStart(5, "0")].filter(Boolean).join("-"),
     cashier_id: cashier.id, approved_by: approvedBy ?? null, sold_at: at.toISOString(), currency,
     lines: sold.lines, options: sold.options, order_discount: sold.orderDiscount,
     ...(basket.seller ? { salesperson_id: basket.seller } : {}),
@@ -419,6 +421,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 </button>
               ))}
               {customer?.tax_exempt && <p>This customer is tax exempt.</p>}
+              {customer?.reverse_charge && <p>Reverse charge: the customer accounts for the tax.</p>}
               {customer && Number(customer.owed ?? 0) > 0 && <p>Already owes {currency} {customer.owed}</p>}
               {customer && data.loyalty && <p>{customer.points} loyalty points</p>}
               <Select label="Sold by" value={basket.seller ?? ""}

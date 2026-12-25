@@ -1,4 +1,5 @@
 "use client";
+import { CsvPanel } from "@/components/ui/CsvPanel";
 import { useState } from "react";
 import { useSession } from "@/components/ui/AppShell";
 import { DataTable } from "@/components/ui/DataTable";
@@ -104,6 +105,8 @@ export function Suppliers({ suppliers, products, warehouses, reloadSuppliers }: 
             onClick={() => setEditing(s)}>Edit</button>}
         </span> },
       ]} />
+      {can("suppliers.view") && <CsvPanel kind="suppliers" canImport={can("suppliers.create") && can("suppliers.edit")}
+        onDone={reloadSuppliers} />}
       {editing && (
         <FormDialog title={editing.id ? `Edit ${editing.name}` : "Add supplier"} onClose={() => setEditing(undefined)}
           onSubmit={async (v) => {

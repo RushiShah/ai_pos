@@ -25,11 +25,13 @@ export function Commission() {
       {can("employees.edit") && <form className="row end" onSubmit={action.submit(async (v) => {
         const [kind, id] = v.on.split(":");
         await api("/commission-rules", { body: { name: v.name, percent: v.percent, user_id: v.user_id || null,
-          product_id: kind === "p" ? id : null, category_id: kind === "c" ? id : null } });
+          product_id: kind === "p" ? id : null, category_id: kind === "c" ? id : null,
+          monthly_target: v.monthly_target || null } });
         await rules.reload();
       })}>
         <Field label="Rule name" name="name" required maxLength={200} />
         <Field label="Percent" name="percent" inputMode="decimal" required />
+        <Field label="Only above monthly sales of" name="monthly_target" inputMode="decimal" />
         <Select label="On" name="on" options={[["", "Everything"],
           ...(categories.data ?? []).map((c): [string, string] => [`c:${c.id}`, `Category: ${c.name}`]),
           ...(products.data ?? []).map((p): [string, string] => [`p:${p.id}`, productLabel(p)])]} />
@@ -40,6 +42,7 @@ export function Commission() {
       {action.error && <Problem text={action.error} />}
       <DataTable caption="Commission rules" rows={rules.data} error={rules.error} columns={[
         { key: "name", header: t("common.name") }, { key: "percent", header: "Percent" },
+        { key: "monthly_target", header: "Target", render: (r) => r.monthly_target ? Number(r.monthly_target) : "" },
         { key: "on", header: "On", render: (r) => r.product_id ? named(products.data, r.product_id)
           : r.category_id ? named(categories.data, r.category_id) : "Everything" },
         { key: "for", header: "For", render: (r) => r.user_id ? named(people.data, r.user_id) : "Everyone" },

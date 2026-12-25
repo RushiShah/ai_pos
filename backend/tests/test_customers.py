@@ -51,6 +51,6 @@ def test_group_price_and_tax_exemption_are_expected_by_the_server(signup, app):
         "price_differs", "tax_differs"]
     data = till.get(f"{API}/pos/bootstrap").json()
     assert data["customers"] == [{"id": buyer["id"], "name": "Asha", "phone": "0700111222",
-                                  "price_group": "trade", "tax_exempt": True, "owed": "0.00", "points": "0",
+                                  "price_group": "trade", "tax_exempt": True, "region": "", "reverse_charge": False, "owed": "0.00", "points": "0",
                                   "credit_limit": None}]
     assert [p["customer_group"] for p in data["price_lists"]] == ["trade"]

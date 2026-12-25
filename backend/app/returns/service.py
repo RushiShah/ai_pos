@@ -203,7 +203,7 @@ def give_value(db: Session, tenant_id, sale: Sale, method: str, amount: Decimal,
 def next_number(db: Session, tenant_id) -> tuple[int, str]:
     payments.lock(db, f"{tenant_id}:credit-note")
     sequence = db.scalar(select(func.coalesce(func.max(Return.sequence), 0))) + 1
-    return sequence, f"CN-{sequence:06d}"
+    return sequence, f"{settings.get(db, 'numbering.credit_note_prefix') or 'CN'}-{sequence:06d}"
 
 
 def credit_note(db: Session, row: Return, sale: Sale) -> str:

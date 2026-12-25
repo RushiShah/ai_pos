@@ -319,6 +319,41 @@ function LoyaltyRules() {
   );
 }
 
+const PREFIXES: [string, string][] = [["receipt", "Till receipts"], ["quote", "Quotes"], ["order", "Sales orders"],
+  ["invoice", "Invoices"], ["credit_note", "Credit notes"]];
+
+function Numbering() {
+  const settings = useData("/settings");
+  const action = useAction();
+  const [saved, setSaved] = useState(false);
+  if (settings.error) return <Problem text={settings.error} />;
+  if (!settings.data) return <Loading />;
+  const value = (key: string) =>
+    settings.data.values.find((v: any) => v.key === key && v.scope_type === "tenant")?.value
+    ?? settings.data.definitions.find((d: any) => d.key === key)?.default;
+  return (
+    <form className="card" onSubmit={action.submit(async (v) => {
+      setSaved(false);
+      const keys = [...PREFIXES.map(([key]) => `numbering.${key}_prefix`), "tax.region"];
+      for (const key of keys) {
+        const wanted = v[key].trim();
+        if (wanted !== value(key)) await api(`/settings/${key}`, { method: "PUT", body: { value: wanted } });
+      }
+      await settings.reload();
+      setSaved(true);
+    })}>
+      <h2>Document numbers</h2>
+      {PREFIXES.map(([key, label]) => <Field key={key} label={`${label} start with`} name={`numbering.${key}_prefix`}
+        maxLength={10} defaultValue={value(`numbering.${key}_prefix`)} />)}
+      <Field label="Your state or region code" name="tax.region" maxLength={10} defaultValue={value("tax.region")}
+        hint="Customers elsewhere are charged IGST instead of CGST and SGST" />
+      {action.error && <Problem text={action.error} />}
+      {saved && <Notice text={t("common.saved")} />}
+      <button disabled={action.busy}>Save numbering</button>
+    </form>
+  );
+}
+
 export default function Settings() {
   const { can } = useSession();
   return (
@@ -327,6 +362,7 @@ export default function Settings() {
       <div className="cards">
         <Appearance />
         {can("settings.edit") && <SalesRules />}
+        {can("settings.edit") && <Numbering />}
         {can("settings.edit") && <PaymentRules />}
         {can("settings.edit") && <ShiftRules />}
         {can("settings.edit") && <ReturnRules />}

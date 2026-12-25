@@ -11,6 +11,7 @@ from app.access import service as access
 from app.catalog.models import Brand, BundleComponent, Category, Product
 from app.core.context import Ctx
 from app.core.errors import AppError
+from app.core.model import now
 from app.customers import service as customers
 from app.customers.models import Customer
 from app.finance import service as finance
@@ -18,7 +19,8 @@ from app.finance.models import Expense, ExpenseCategory
 from app.org.models import Branch, Register, Warehouse
 from app.payments import service as payments
 from app.payments.models import Payment, Refund
-from app.purchasing.models import (GoodsReceipt, PurchaseReturn, Supplier, SupplierInvoice, SupplierPayment)
+from app.purchasing import router as purchasing
+from app.purchasing.models import (GoodsReceipt, PurchaseOrder, PurchaseReturn, Supplier, SupplierInvoice, SupplierPayment)
 from app.reports import costs, facts
 from app.returns.models import Return, ReturnLine
 from app.sales.models import Sale
@@ -424,7 +426,63 @@ def menu_margin(q: Query) -> dict:
                  " percent:Margin %:number", rows, total=False)
 
 
+AGES = (("d30", 30), ("d60", 60), ("d90", 90), ("older", None))
+
+
+def stock_ageing(q: Query) -> dict:
+    """What is on hand today, taken to be the newest stock received: first in, first out."""
+    rows_for = select(StockMovement.product_id, StockMovement.warehouse_id, StockMovement.quantity,
+                      StockMovement.created_at).join(Warehouse, Warehouse.id == StockMovement.warehouse_id) \
+        .where(*q.mine(Warehouse.branch_id)).order_by(StockMovement.created_at.desc())
+    held: dict = {}
+    arrivals: dict = {}
+    for product_id, warehouse_id, quantity, at in q.db.execute(rows_for):
+        key = (product_id, warehouse_id)
+        held[key] = held.get(key, ZERO) + quantity
+        if quantity > 0:
+            arrivals.setdefault(key, []).append((quantity, at))
+    today = now()
+    groups: dict = {}
+    for key, left in held.items():
+        if left <= 0:
+            continue
+        row = groups.setdefault(key[0], {**{name: ZERO for name, _ in AGES}, "quantity": ZERO})
+        row["quantity"] += left
+        for quantity, at in arrivals.get(key, []):
+            used = min(left, quantity)
+            age = (today - at).days
+            row[next(name for name, days in AGES if days is None or age <= days)] += used
+            left -= used
+            if not left:
+                break
+        row["older"] += left
+    names_by_id = dict(q.db.execute(select(Product.id, Product.name).where(Product.id.in_(groups))).all())
+    rows = sorted(({"name": names_by_id[p], **g} for p, g in groups.items()), key=lambda r: r["name"])
+    return table("name:Product:text, d30:0-30 days:number, d60:31-60 days:number, d90:61-90 days:number,"
+                 " older:Over 90 days:number, quantity:On hand:number", rows)
+
+
+def supplier_performance(q: Query) -> dict:
+    """All orders to date; "late" means past the expected date and not fully received."""
+    rows = []
+    for supplier in q.db.scalars(select(Supplier).order_by(Supplier.name)):
+        figures = purchasing.performance(q.db, supplier.id)
+        if figures["orders"]:
+            late = q.db.scalar(select(func.count(PurchaseOrder.id)).where(
+                PurchaseOrder.supplier_id == supplier.id, PurchaseOrder.status.in_(purchasing.OPEN),
+                PurchaseOrder.expected_on < date.today()))
+            rows.append({"name": supplier.name, "overdue": Decimal(late),
+                         **{k: None if v is None else Decimal(v) for k, v in figures.items()}})
+    return table("name:Supplier:text, orders:Orders:number, fill_percent:Received %:number,"
+                 " lead_days:Days to deliver:number, on_time_percent:On time %:number, overdue:Late now:number",
+                 rows, total=False)
+
+
 REPORTS = {
+    "stock_ageing": Report("Stock ageing", "How long the stock on hand has been held.", stock_ageing,
+                           ("inventory.view",)),
+    "supplier_performance": Report("Supplier performance", "Delivery record of each supplier, and what is late.",
+                                   supplier_performance, ("purchasing.view",), True),
     "menu_margin": Report("Menu margin", "Price of each dish against the cost of its ingredients.", menu_margin,
                           ("costs.view",), True),
     "sales": Report("Sales", "Sales and returns grouped any way you choose.", sales, grouped=True),

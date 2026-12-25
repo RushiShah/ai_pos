@@ -58,6 +58,7 @@ class CommissionRule(TenantMixin, Base):
     category_id: Mapped[UUID | None]
     user_id: Mapped[UUID | None]
     active: Mapped[bool] = mapped_column(default=True)
+    monthly_target: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))  # pays only on sales above this
 
 
 class CommissionEntry(TenantMixin, Base):

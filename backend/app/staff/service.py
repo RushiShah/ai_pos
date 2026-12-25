@@ -107,9 +107,9 @@ def timesheet(db: Session, start: date, end: date, user_id: UUID | None = None,
             if start <= r["day"] <= end and (branch_ids is None or r["branch_id"] in branch_ids)]
 
 
-def _rate(rules: list, user_id: UUID, product) -> Decimal:
+def _rule(rules: list, user_id: UUID, product) -> CommissionRule | None:
     """The most specific rule: product beats category beats everything; a person's own rule beats a general one."""
-    best, percent = -1, ZERO
+    best, chosen = -1, None
     for rule in rules:
         if rule.user_id and rule.user_id != user_id:
             continue
@@ -123,8 +123,22 @@ def _rate(rules: list, user_id: UUID, product) -> Decimal:
             continue
         score = level * 2 + bool(rule.user_id)
         if score > best:
-            best, percent = score, rule.percent
-    return percent
+            best, chosen = score, rule
+    return chosen
+
+
+def _above_target(rule: CommissionRule, before: Decimal, amount: Decimal) -> Decimal:
+    """The part of this sale, as a fraction, that falls above the rule's target for the month."""
+    if rule.monthly_target is None or not amount:
+        return Decimal(1)
+    return min(max((before + amount - rule.monthly_target) / amount, ZERO), Decimal(1))
+
+
+def _sold_this_month(db: Session, user_id: UUID, at: datetime) -> Decimal:
+    first = at.astimezone(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return db.scalar(select(func.coalesce(func.sum(CommissionEntry.base), 0)).where(
+        CommissionEntry.user_id == user_id, CommissionEntry.reason == "sale", CommissionEntry.at >= first,
+        CommissionEntry.at <= at))
 
 
 def earn(db: Session, sale: Sale, data, products: dict, seller_id: UUID) -> None:
@@ -138,8 +152,11 @@ def earn(db: Session, sale: Sale, data, products: dict, seller_id: UUID) -> None
                               level=o.level, minor_units=o.minor_units, order_discount=data.order_discount).lines
         except ValueError:
             lines = []  # the sale is already flagged; its figures cannot be trusted for commission
-        total = sum((l.net * _rate(rules, seller_id, products[d.product_id]) / 100 for l, d in zip(lines, data.lines)),
-                    ZERO)
+        before = _sold_this_month(db, seller_id, sale.sold_at)
+        total = ZERO
+        for l, d in zip(lines, data.lines):
+            if rule := _rule(rules, seller_id, products[d.product_id]):
+                total += l.net * rule.percent / 100 * _above_target(rule, before, sale.total)
         unit = Decimal(1).scaleb(-minor_units(db.get(Tenant, sale.tenant_id).currency))
         amount = total.quantize(unit, ROUND_HALF_UP)
     db.add(CommissionEntry(tenant_id=sale.tenant_id, user_id=seller_id, sale_id=sale.id, amount=amount,

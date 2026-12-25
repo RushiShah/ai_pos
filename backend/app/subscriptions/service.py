@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai.models import AiRequest
-from app.catalog.models import Product
+from app.catalog.models import Product, ProductAttachment
 from app.core.context import Ctx
 from app.core.db import session_scope
 from app.core.errors import AppError
@@ -82,6 +82,7 @@ def usage(db: Session) -> dict:
     count = lambda query: db.scalar(select(func.count()).select_from(query.subquery()))  # noqa: E731
     month = now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     stored = db.scalar(select(func.coalesce(func.sum(Product.image_bytes), 0)))
+    stored += db.scalar(select(func.coalesce(func.sum(ProductAttachment.size), 0)))
     return {"branches": count(select(Branch.id).where(Branch.archived_at.is_(None))),
             "users": count(select(User.id).where(User.status != "inactive")),
             # the register web orders are recorded on is the system's own

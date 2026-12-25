@@ -19,6 +19,8 @@ class Customer(TenantMixin, Base):
     addresses: Mapped[list] = mapped_column(JSONB, default=list)
     price_group: Mapped[str | None]
     tax_exempt: Mapped[bool] = mapped_column(default=False)
+    region: Mapped[str] = mapped_column(default="")
+    reverse_charge: Mapped[bool] = mapped_column(default=False)
     birthday: Mapped[date | None]
     marketing_email: Mapped[bool] = mapped_column(default=False)
     marketing_sms: Mapped[bool] = mapped_column(default=False)

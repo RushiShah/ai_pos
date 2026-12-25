@@ -238,7 +238,7 @@ def set_price(id: UUID, data: PriceIn, ctx: CurrentCtx, db: Db):
     return {"ok": True}
 
 
-def _performance(db, supplier_id: UUID) -> dict:
+def performance(db, supplier_id: UUID) -> dict:
     orders = db.scalars(select(PurchaseOrder).where(PurchaseOrder.supplier_id == supplier_id,
                                                     PurchaseOrder.status.in_((*OPEN, "received")))).all()
     done = [o for o in orders if o.status == "received"]
@@ -274,7 +274,7 @@ def supplier(id: UUID, ctx: CurrentCtx, db: Db):
                for g in db.scalars(select(GoodsReceipt).where(GoodsReceipt.supplier_id == id)
                                    .order_by(GoodsReceipt.created_at.desc()).limit(100)) for l in g.lines]
     catalogue = db.scalars(select(SupplierProduct).where(SupplierProduct.supplier_id == id))
-    return {**_summary(db, ctx, row), "performance": _performance(db, id),
+    return {**_summary(db, ctx, row), "performance": performance(db, id),
             "statement": sorted(statement, key=lambda e: e["at"]), "prices": history,
             "products": [{"product_id": p.product_id, "name": operations._product(db, p.product_id).name,
                           "sku": p.sku, "price": cash(p.price), "lead_days": p.lead_days} for p in catalogue]}

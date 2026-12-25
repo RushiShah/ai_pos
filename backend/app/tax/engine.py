@@ -101,3 +101,15 @@ def calculate(lines, *, inclusive: bool, rounding: str, level: str, minor_units:
     net, total = (subtotal - tax_total, subtotal) if inclusive else (subtotal, subtotal + tax_total)
     payable = money(_round(Fraction(total) / Fraction(cash_step), Decimal(1), mode) * cash_step) if cash_step else total
     return Totals(out, net, taxes, total, payable - total, payable)
+
+
+def for_buyer(components: list, *, exempt: bool, reverse_charge: bool, home: str, region: str) -> list:
+    """The taxes this buyer is charged. Under reverse charge they account for the tax themselves. A buyer in another
+    state pays one integrated tax in place of the central and state halves."""
+    if exempt or reverse_charge:
+        return []
+    names = {c["name"] for c in components}
+    if home and region and home.strip().upper() != region.strip().upper() and names == {"CGST", "SGST"}:
+        total = sum((Decimal(c["rate"]) for c in components), ZERO)
+        return [{"name": "IGST", "rate": f"{total.normalize():f}", "compound": False}]
+    return components

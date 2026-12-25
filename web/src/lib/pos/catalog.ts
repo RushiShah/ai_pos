@@ -11,10 +11,12 @@ export type Verifier = { salt: string; hash: string; iterations: number };
 export type Staff = { id: string; name: string; can_discount: boolean; can_refund?: boolean; verifier: Verifier };
 export type Customer = {
   id: string; name: string; phone: string | null; price_group: string | null; tax_exempt: boolean;
+  region?: string; reverse_charge?: boolean;
   owed?: string; points?: string; credit_limit?: string | null;
 };
 export type Method = { key: string; name: string; needs_reference: boolean };
 export type TillData = {
+  receipt_prefix?: string; tax_region?: string;
   shift?: { id: string; opened_at: string; opening_float: string } | null;
   require_shift?: boolean;
   blind_count?: boolean;

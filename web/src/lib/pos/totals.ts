@@ -130,3 +130,14 @@ export function overLimit(lines: CalcLine[], orderDiscount: string, limit: numbe
 export const difference = (a: string, b: string, places: number) => format(sub(parse(a), parse(b)), places);
 export const sum = (values: string[], places: number) => format(values.map(parse).reduce(add, ZERO), places);
 export const atLeast = (a: string, b: string) => compare(parse(a), parse(b)) >= 0;
+
+/** The till's copy of for_buyer in app/tax/engine.py. */
+export function forBuyer(components: Component[],
+  buyer: { tax_exempt: boolean; reverse_charge?: boolean; region?: string } | undefined, home: string): Component[] {
+  if (buyer?.tax_exempt || buyer?.reverse_charge) return [];
+  const away = !!home && !!buyer?.region && home.trim().toUpperCase() !== buyer.region.trim().toUpperCase();
+  const halves = components.length === 2 && ["CGST", "SGST"].every((name) => components.some((c) => c.name === name));
+  if (!away || !halves) return components;
+  const [n, d] = add(parse(components[0].rate), parse(components[1].rate));
+  return [{ name: "IGST", rate: String(Number(n) / Number(d)), compound: false }];
+}

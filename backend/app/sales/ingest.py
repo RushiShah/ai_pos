@@ -33,7 +33,7 @@ from app.shifts.models import Shift
 from app.staff import service as staff
 from app.stock import service as stock
 from app.tax import service as tax
-from app.tax.engine import calculate
+from app.tax.engine import for_buyer, calculate
 from app.tenants.models import Tenant
 from app.core.context import Ctx
 from app.users.models import User
@@ -147,8 +147,10 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
                 flags.add("override_not_permitted")
         elif line.unit_price != listed and not _honoured(line, data.lines, quoted):
             flags.add("price_differs")
-        exempt = customer is not None and customer.tax_exempt
-        expected = [] if exempt or not product.tax_category_id else tax.components_for(db, product.tax_category_id, day)
+        expected = [] if not product.tax_category_id else tax.components_for(db, product.tax_category_id, day)
+        if customer:
+            expected = for_buyer(expected, exempt=customer.tax_exempt, reverse_charge=customer.reverse_charge,
+                                 home=settings.get(db, "tax.region", branch_id=branch_id), region=customer.region)
         if not _same_taxes(line.components, expected):
             flags.add("tax_differs")
     return flags

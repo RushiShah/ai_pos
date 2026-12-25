@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { toDataUrl } from "@/lib/files";
 import { useData } from "@/lib/use";
+import { Attachments } from "./Attachments";
 
 const TYPES = ["physical", "service", "digital", "bundle", "kit", "composite"];
 export const productLabel = (p: any) => (p.sku ? `${p.name} (${p.sku})` : p.name);
@@ -98,6 +99,7 @@ export function ProductDialog({ product, products, onClose, onSaved }:
           ))}
         </fieldset>
       )}
+      {!isNew && <Attachments product={product.id} editable={can("products.edit")} />}
       <fieldset className="stack">
         <legend>Bundle or kit contents</legend>
         <Lines<any> start={product.components ?? []} render={(n, line) => <>

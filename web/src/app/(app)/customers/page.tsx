@@ -1,4 +1,5 @@
 "use client";
+import { CsvPanel } from "@/components/ui/CsvPanel";
 import { useState } from "react";
 import { useSession } from "@/components/ui/AppShell";
 import { DataTable } from "@/components/ui/DataTable";
@@ -61,12 +62,15 @@ export default function Customers() {
           ) },
         ]} />
       </section>
+      {can("customers.export") && <CsvPanel kind="customers" canImport={can("customers.create") && can("customers.edit")}
+        onDone={rows.reload} />}
       {viewing && <Profile id={viewing} onClose={() => setViewing(undefined)} onChange={rows.reload} />}
       {merging && <Duplicates onClose={() => setMerging(false)} onChange={rows.reload} />}
       {editing && (
         <FormDialog title={editing.id ? "Edit customer" : "Add customer"} onClose={() => setEditing(undefined)}
           onSubmit={async (v, form) => {
             const body = { name: v.name, tax_exempt: form.has("tax_exempt"),
+              reverse_charge: form.has("reverse_charge"), region: v.region.trim(),
               marketing_email: form.has("marketing_email"), marketing_sms: form.has("marketing_sms"),
               birthday: v.birthday || null, referred_by: v.referred_by || null,
               ...Object.fromEntries(FIELDS.map(([key]) => [key, v[key] || null])) };
@@ -83,6 +87,12 @@ export default function Customers() {
           <label className="check">
             <input type="checkbox" name="tax_exempt" defaultChecked={editing.tax_exempt} />Tax exempt
           </label>
+          <label className="check">
+            <input type="checkbox" name="reverse_charge" defaultChecked={editing.reverse_charge} />
+            Reverse charge: they account for the tax
+          </label>
+          <Field label="State or region code" name="region" defaultValue={editing.region ?? ""} maxLength={20}
+            hint="Only where tax depends on it, for example India" />
           <label className="check"><input type="checkbox" name="marketing_email" defaultChecked={editing.marketing_email} />
             Agrees to offers by email</label>
           <label className="check"><input type="checkbox" name="marketing_sms" defaultChecked={editing.marketing_sms} />

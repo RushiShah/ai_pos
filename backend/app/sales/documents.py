@@ -1,4 +1,5 @@
 """Quotes, sales orders, invoices and cancelled baskets."""
+import re
 from datetime import timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -34,7 +35,16 @@ from app.users.models import User
 
 router = APIRouter(tags=["sales documents"])
 
-PREFIX = {"quote": "Q", "order": "SO"}
+
+
+def _prefix(db, ctx, value: str) -> None:
+    if not re.fullmatch(r"[A-Za-z0-9/-]{0,10}", value):
+        raise AppError(422, "validation_error", "Use up to 10 letters, digits, - or /")
+
+
+for _key, _default in (("receipt", ""), ("quote", "Q"), ("order", "SO"), ("invoice", "INV"), ("credit_note", "CN")):
+    registry.define(f"numbering.{_key}_prefix", str, _default, ["tenant"], check=_prefix)
+registry.define("tax.region", str, "", ["tenant", "branch"], check=_prefix)  # the business's own state
 
 registry.define("pos.sale_fields", list[Name], [], ["tenant"],
                 check=lambda db, ctx, value: _at_most(value, 10))
@@ -166,7 +176,7 @@ def create_document(data: DocumentIn, till: devices.Till = Depends(devices.ident
 
         sequence = _next(db, f"{till.tenant_id}:{data.kind}", SalesDocument.sequence, SalesDocument.kind == data.kind)
         row = SalesDocument(id=data.id or new_id(), tenant_id=till.tenant_id, kind=data.kind, sequence=sequence,
-                            number=f"{PREFIX[data.kind]}-{sequence:06d}", branch_id=branch_id,
+                            number=f"{settings.get(db, f'numbering.{data.kind}_prefix') or data.kind}-{sequence:06d}", branch_id=branch_id,
                             cashier_id=data.cashier_id, customer_id=customer and customer.id,
                             lines=[line.model_dump(mode="json") for line in data.lines], total=data.total,
                             note=data.note)
@@ -252,10 +262,13 @@ def invoice(id: UUID, buyer: Buyer, ctx: CurrentCtx, db: Db):
     existing = db.scalar(select(Invoice).where(Invoice.sale_id == id))
     if existing:
         return {"number": existing.number, "text": existing.text}
-    number = f"INV-{sequence:06d}"
+    number = f"{settings.get(db, 'numbering.invoice_prefix') or 'INV'}-{sequence:06d}"
     label = settings.get(db, "tax.number_label")
     seller = [entity.name, *(" ".join(r.values()) for r in entity.tax_registrations)]
     to = [buyer.name, buyer.address, buyer.tax_number and f"{label}: {buyer.tax_number}"]
+    customer = sale.customer_id and db.get(Customer, sale.customer_id)
+    if customer and customer.reverse_charge:
+        to.append("Reverse charge: the buyer accounts for the tax.")
     text = "\n".join(filter(None, [f"{settings.get(db, 'invoice.title')} {number}", "From:", *seller, "To:", *to, "",
                                    receipt_text(db, sale)]))
     db.add(Invoice(tenant_id=ctx.tenant_id, legal_entity_id=entity.id, sequence=sequence, number=number,
