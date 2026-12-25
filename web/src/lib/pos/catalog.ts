@@ -4,7 +4,7 @@ import { atLeast, compare, parse, type Component, type Options } from "./totals"
 export type Part = { product_id: string; quantity: string; group: string | null };
 export type Product = {
   id: string; name: string; sku: string | null; price: string; type: string; category_id: string | null;
-  tax_category_id: string | null; parent_id: string | null; has_variants: boolean; barcodes: string[]; components: Part[]; quick_key: boolean;
+  tax_category_id: string | null; parent_id: string | null; has_variants: boolean; barcodes: string[]; components: Part[]; quick_key: boolean; tracking?: "none" | "batch" | "serial";
 };
 export type Verifier = { salt: string; hash: string; iterations: number };
 export type Staff = { id: string; name: string; can_discount: boolean; can_refund?: boolean; verifier: Verifier };

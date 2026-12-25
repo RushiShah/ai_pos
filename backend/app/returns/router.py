@@ -237,7 +237,7 @@ def take_back(data: ReturnIn, till: devices.Till = Depends(devices.identify)):
                               product_id=UUID(sold["product_id"]), name=sold["name"], quantity=quantity,
                               amount=amount, disposition=dispositions[line]))
             service.stock_back(db, till.tenant_id, data.cashier_id, register.branch_id, f"Return {number}", row.id,
-                               sold, quantity, dispositions[line])
+                               sold, quantity, dispositions[line], sale.id)
         for r in data.refunds:
             refund = Refund(tenant_id=till.tenant_id, branch_id=register.branch_id, register_id=register.id,
                             shift_id=shift and shift.id, made_by=data.cashier_id, method=r.method,

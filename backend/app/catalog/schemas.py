@@ -26,6 +26,7 @@ class ProductIn(BaseModel):
     internal_ref: Code | None = None
     quick_key: bool = False
     returnable: bool = True
+    tracking: Literal["none", "batch", "serial"] = "none"
     barcodes: list[Code] = Field([], max_length=20)
     category_id: UUID | None = None
     brand_id: UUID | None = None
@@ -54,6 +55,8 @@ class ProductIn(BaseModel):
             raise ValueError("Only bundles and kits have components")
         if self.track_stock is None:
             self.track_stock = self.type in STOCKED
+        if self.tracking != "none" and not self.track_stock:
+            raise ValueError("Batches and serial numbers need stock to be tracked")
         return self
 
 

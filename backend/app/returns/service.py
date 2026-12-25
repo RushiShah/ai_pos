@@ -17,6 +17,7 @@ from app.payments.models import Authorisation, GiftCard, Payment, Refund, ValueE
 from app.returns.models import Return, ReturnLine
 from app.sales.models import Sale
 from app.settings_ import registry, service as settings
+from app.stock.models import StockMovement
 from app.tax.engine import calculate, share
 from app.tenants.models import Tenant
 
@@ -134,8 +135,22 @@ def warehouse_for(db: Session, tenant_id, branch_id: UUID, purpose: str) -> Ware
     return row
 
 
+def _from_batches(db: Session, sale_id: UUID, product_id: UUID, amount: Decimal) -> list:
+    """Back into the batches the sale took from, so a recall still finds the goods."""
+    taken = db.execute(select(StockMovement.batch_id, -func.sum(StockMovement.quantity)).where(
+        StockMovement.source_id == sale_id, StockMovement.product_id == product_id,
+        StockMovement.batch_id.is_not(None)).group_by(StockMovement.batch_id))
+    parts, left = [], amount
+    for batch_id, sold in taken:
+        part = min(sold, left)
+        if part > 0:
+            parts.append((batch_id, part))
+            left -= part
+    return [*parts, (None, left)] if left > 0 else parts
+
+
 def stock_back(db: Session, tenant_id, actor_id, branch_id, note: str, record_id, line: dict, quantity: Decimal,
-               disposition: str) -> None:
+               disposition: str, sale_id: UUID) -> None:
     from app.sales.ingest import _deductions
     from app.stock import service as stock
 
@@ -152,9 +167,10 @@ def stock_back(db: Session, tenant_id, actor_id, branch_id, note: str, record_id
         if not product.track_stock or not amount:
             continue
         kinds = ["return", "damage"] if disposition == "damaged" else ["return"]
-        for kind in kinds:  # damaged goods are booked in and straight out again, so both show
-            stock.record(db, tenant_id, actor_id, product.id, warehouse.id, kind, amount, note,
-                         source=("return", record_id), allow_negative=True)
+        for batch_id, part in _from_batches(db, sale_id, product.id, amount):
+            for kind in kinds:  # damaged goods are booked in and straight out again, so both show
+                stock.record(db, tenant_id, actor_id, product.id, warehouse.id, kind, part, note,
+                             source=("return", record_id), allow_negative=True, batch_id=batch_id, pick=False)
 
 
 def give_value(db: Session, tenant_id, sale: Sale, method: str, amount: Decimal, refund_id) -> None:

@@ -75,6 +75,14 @@ reference, and each method's fee in percent. A sale can be split between methods
 - To exchange, put the new goods in the basket, then open **Returns** and use the refund towards it.
 - A product can be marked as not returnable. Cancelling an order with a deposit refunds it.
 
+## Inventory
+
+**Stock** shows on hand, reserved by orders, available and incoming for each warehouse, with reorder points and
+suggested order quantities. Transfers are requested, dispatched and received; counts can be blind and are
+posted once approved. Products can be tracked by batch and expiry (picked first-expiry-first-out, traceable to
+the customers who received them) or by serial number (entered at receipt and at the till). Stock is valued by
+weighted average cost or first in, first out.
+
 ## Printing and devices
 
 Receipts, credit notes, invoices and reports print through the browser, to any printer the device knows. A

@@ -50,6 +50,7 @@ class Product(TenantMixin, Base):
     max_price: Mapped[Decimal | None] = mapped_column(Money)
     quick_key: Mapped[bool] = mapped_column(default=False)
     returnable: Mapped[bool] = mapped_column(default=True)
+    tracking: Mapped[str] = mapped_column(default="none")  # batch or serial
     track_stock: Mapped[bool]
     unavailable_branch_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), default=list)
     image_type: Mapped[str | None]

@@ -242,6 +242,39 @@ function ReturnRules() {
   );
 }
 
+function StockRules() {
+  const settings = useData("/settings");
+  const action = useAction();
+  const [saved, setSaved] = useState(false);
+  if (settings.error) return <Problem text={settings.error} />;
+  if (!settings.data) return <Loading />;
+  const value = (key: string) =>
+    settings.data.values.find((v: any) => v.key === key && v.scope_type === "tenant")?.value
+    ?? settings.data.definitions.find((d: any) => d.key === key)?.default;
+  return (
+    <form className="card" onSubmit={action.submit(async (v, form) => {
+      setSaved(false);
+      const next: Record<string, unknown> = {
+        "inventory.costing_method": v.costing, "inventory.allow_negative": form.has("negative"),
+      };
+      for (const [key, wanted] of Object.entries(next)) {
+        if (wanted !== value(key)) await api(`/settings/${key}`, { method: "PUT", body: { value: wanted } });
+      }
+      await settings.reload();
+      setSaved(true);
+    })}>
+      <h2>Stock</h2>
+      <Select label="Value stock by" name="costing" defaultValue={value("inventory.costing_method")}
+        options={[["average", "Weighted average cost"], ["fifo", "First in, first out"]]} />
+      <label className="check"><input type="checkbox" name="negative" defaultChecked={value("inventory.allow_negative")} />
+        Allow stock to go below zero when recording movements</label>
+      {action.error && <Problem text={action.error} />}
+      {saved && <Notice text={t("common.saved")} />}
+      <button disabled={action.busy}>Save stock rules</button>
+    </form>
+  );
+}
+
 export default function Settings() {
   const { can } = useSession();
   return (
@@ -253,6 +286,7 @@ export default function Settings() {
         {can("settings.edit") && <PaymentRules />}
         {can("settings.edit") && <ShiftRules />}
         {can("settings.edit") && <ReturnRules />}
+        {can("settings.edit") && <StockRules />}
         {can("security.administer") && <SecurityRules />}
         {(can("tenant.export") || can("tenant.administer")) && <BusinessData />}
       </div>

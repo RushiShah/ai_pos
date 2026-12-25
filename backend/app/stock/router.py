@@ -1,5 +1,6 @@
+from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
@@ -11,6 +12,7 @@ from app.auth.deps import CurrentCtx, Db
 from app.auth.schemas import Name
 from app.catalog.models import Product
 from app.core.errors import AppError, not_found
+from app.core.types import Money
 from app.settings_ import service as settings
 from app.stock import service
 from app.stock.models import StockMovement
@@ -24,6 +26,10 @@ class Movement(BaseModel):
     kind: Literal["receive", "adjust", "damage", "write_off"]
     quantity: Decimal = Field(max_digits=12, decimal_places=3)
     reason: Name
+    unit_cost: Money | None = None
+    batch: str | None = Field(None, max_length=100)
+    expiry: date | None = None
+    serials: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(None, max_length=500)
 
 
 def _visible(db, ctx, query, warehouse_id: UUID | None):
@@ -46,7 +52,8 @@ def create(data: Movement, ctx: CurrentCtx, db: Db):
             raise not_found()
         access.require(db, ctx, "inventory.create", scope)
     row = service.record(db, ctx.tenant_id, ctx.user_id, data.product_id, data.warehouse_id, data.kind,
-                         data.quantity, data.reason, allow_negative=settings.get(db, "inventory.allow_negative"))
+                         data.quantity, data.reason, allow_negative=settings.get(db, "inventory.allow_negative"),
+                         unit_cost=data.unit_cost, batch=data.batch, expiry=data.expiry, serials=data.serials)
     return {"id": row.id}
 
 

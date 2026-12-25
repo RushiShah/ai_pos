@@ -241,6 +241,9 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
                                                   Warehouse.archived_at.is_(None),
                                                   Warehouse.purpose == "sellable").order_by(Warehouse.id).limit(1))
     short = False
+    serials = {}
+    for line in data.lines:
+        serials.setdefault(line.product_id, []).extend(line.serials)
     for product, quantity in _deductions(db, data, products):
         quantity = quantity.quantize(Decimal("0.001"))
         if not product.track_stock or not quantity:
@@ -248,9 +251,29 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
         if warehouse is None:
             flags.add("no_warehouse")
             break
-        stock.record(db, till.tenant_id, data.cashier_id, product.id, warehouse.id, "sell",
-                     quantity, f"Sale {data.number}", source=("sale", data.id),
-                     allow_negative=True)
+
+        def sell(amount, **how):
+            stock.record(db, till.tenant_id, data.cashier_id, product.id, warehouse.id, "sell",
+                         amount, f"Sale {data.number}", source=("sale", data.id), allow_negative=True, **how)
+
+        if product.tracking == "serial":
+            # the unit the cashier named leaves; never guess which one went
+            named = serials.get(product.id, [])
+            left = quantity
+            while named and left >= 1:
+                batch = stock.find_batch(db, product.id, named.pop(0))
+                if batch and stock.batch_on_hand(db, batch.id, warehouse.id) > 0:
+                    sell(Decimal(1), batch_id=batch.id)
+                    left -= 1
+                else:
+                    flags.add("serial_unknown")
+                    sell(Decimal(1), pick=False)
+                    left -= 1
+            if left > 0:
+                flags.add("serial_missing")
+                sell(left, pick=False)
+        else:
+            sell(quantity)
         short = short or stock.on_hand(db, product.id, warehouse.id) < 0
     if short:
         flags.add("stock_negative")
@@ -269,7 +292,7 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
     for hold in holds:
         hold.status, hold.sale_id = "used", sale.id
     db.add_all(SaleLine(tenant_id=till.tenant_id, sale_id=sale.id,
-                        **line.model_dump(exclude={"choices", "components", "override"}),
+                        **line.model_dump(exclude={"choices", "components", "override", "serials"}),
                         components=[c.model_dump(mode="json") for c in line.components]) for line in data.lines)
     audit.record(db, tenant_id=till.tenant_id, actor_id=data.cashier_id, action="sale.complete", entity_type="sale",
                  entity_id=sale.id, after={"number": sale.number, "total": str(sale.total), "flags": sale.flags,

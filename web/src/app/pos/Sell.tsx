@@ -16,7 +16,7 @@ import { Receipt } from "./Receipt";
 import { Returns } from "./Returns";
 
 /** `price` is set only when the cashier changed it. */
-type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string };
+type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string; serials?: string };
 type Loaded = { id: string; number: string; valid_until: string; deposit: string; lines: any[] };
 type Basket = {
   items: Item[]; discount: string; customerId?: string; name: string; phone: string; note: string; channel: string;
@@ -85,6 +85,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
         unit_price: changed ?? listed(product, quantity, at), override: changed !== null,
         discount: amount(item.discount || "0", places) ?? "0",
         components: customer?.tax_exempt ? [] : componentsFor(data, product.tax_category_id, at), choices: item.choices,
+        ...(item.serials?.trim() ? { serials: item.serials.split(",").map((s) => s.trim()).filter(Boolean) } : {}),
       };
     });
     const options: Options = { ...data.tax_options, minor_units: places };
@@ -321,6 +322,9 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 {editing.includes(item.key) && <Field label="Price" aria-label={`Price of ${name}`} inputMode="decimal"
                   value={item.price ?? ""} placeholder={priced?.lines[index].unit_price}
                   onChange={(e) => change(item.key, { price: e.target.value || undefined })} />}
+                {products.get(item.product_id)!.tracking === "serial" && <Field label="Serial numbers"
+                  aria-label={`Serial numbers of ${name}`} value={item.serials ?? ""}
+                  onChange={(e) => change(item.key, { serials: e.target.value })} />}
                 <Field label="Discount" aria-label={`Discount on ${name}`} inputMode="decimal"
                   value={item.discount} onChange={(e) => change(item.key, { discount: e.target.value })} />
                 {!editing.includes(item.key) && <button type="button" className="secondary"

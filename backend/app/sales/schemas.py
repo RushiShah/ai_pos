@@ -24,6 +24,7 @@ class Line(BaseModel):
     components: list[Component] = Field([], max_length=10)
     override: bool = False  # the cashier changed the price
     choices: list[UUID] = []  # alternatives picked inside a configurable bundle
+    serials: list[Annotated[str, Field(max_length=100)]] = Field([], max_length=200)
 
 
 class Options(BaseModel):

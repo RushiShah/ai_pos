@@ -43,7 +43,7 @@ export function ProductDialog({ product, products, onClose, onSaved }:
         price: v.price || "0", min_price: v.min_price || null, max_price: v.max_price || null,
         category_id: v.category_id || null, brand_id: v.brand_id || null, unit_id: v.unit_id || null,
         tax_category_id: (v.tax_category_id ?? product.tax_category_id) || null,
-        parent_id: v.parent_id || null, quick_key: form.has("quick_key"), returnable: form.has("returnable"),
+        parent_id: v.parent_id || null, quick_key: form.has("quick_key"), returnable: form.has("returnable"), tracking: v.tracking,
         unavailable_branch_ids: branches.data ? form.getAll("unavailable") : product.unavailable_branch_ids ?? [],
         components: form.getAll("component_product").map((id, i) =>
           ({ product_id: id, quantity: quantities[i], group: groups[i] || null })),
@@ -73,7 +73,13 @@ export function ProductDialog({ product, products, onClose, onSaved }:
       <label className="check">
         <input type="checkbox" name="quick_key" defaultChecked={product.quick_key} />Show as quick key on the till</label>
         <label className="check">
-          <input type="checkbox" name="returnable" defaultChecked={product.returnable ?? true} />Can be returned
+          <input type="checkbox" name="returnable" defaultChecked={product.returnable ?? true} />Can be returned</label>
+        <label>Tracking
+          <select name="tracking" defaultValue={product.tracking ?? "none"}>
+            <option value="none">Quantity only</option>
+            <option value="batch">Batches and expiry dates</option>
+            <option value="serial">Serial numbers</option>
+          </select>
       </label>
       <Field label="Tags" name="tags" hint="Separate with commas" defaultValue={product.tags?.join(", ")} />
       <TextArea label="Attributes" name="attributes" hint="One per line, for example size: M"

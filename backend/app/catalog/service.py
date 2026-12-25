@@ -21,7 +21,7 @@ from app.tax import service as tax
 
 PLAIN = ("name", "description", "type", "sku", "internal_ref", "category_id", "brand_id", "unit_id",
          "tax_category_id", "parent_id", "tags", "attributes", "price", "cost", "min_price", "max_price",
-         "track_stock", "unavailable_branch_ids", "quick_key", "returnable")
+         "track_stock", "unavailable_branch_ids", "quick_key", "returnable", "tracking")
 
 
 def forbidden():
