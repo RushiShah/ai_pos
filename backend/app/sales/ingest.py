@@ -104,10 +104,12 @@ def _quoted(db: Session, data: SaleIn, branch_id) -> tuple[SalesDocument | None,
 
 
 def _honoured(line, lines: list, quoted: list) -> bool:
-    """The quoted price, for no more of the product in the whole sale than was quoted."""
-    bought = sum(other.quantity for other in lines if other.product_id == line.product_id)
-    return any(q["product_id"] == str(line.product_id) and Decimal(q["unit_price"]) == line.unit_price
-               and bought <= Decimal(q["quantity"]) for q in quoted)
+    """The quoted price, for no more of the product than was quoted, at that price or altogether."""
+    same = [q for q in quoted if q["product_id"] == str(line.product_id)]
+    at_price = sum((Decimal(q["quantity"]) for q in same if Decimal(q["unit_price"]) == line.unit_price), Decimal(0))
+    units = [(o.quantity, o.unit_price) for o in lines if o.product_id == line.product_id]
+    return (at_price > 0 and sum(q for q, price in units if price == line.unit_price) <= at_price
+            and sum(q for q, _ in units) <= sum(Decimal(q["quantity"]) for q in same))
 
 
 def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, customer, quoted: list,
@@ -303,7 +305,8 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
         hold.status, hold.sale_id = "used", sale.id
     promotions.record(db, sale, data)
     named = data.salesperson_id and db.get(User, data.salesperson_id)
-    staff.earn(db, sale, data, products, named.id if named else data.cashier_id)
+    served = document.salesperson_id if document else None  # whoever the bill was raised for
+    staff.earn(db, sale, data, products, named.id if named else served or data.cashier_id)
     if customer:
         loyalty.earn(db, sale, customer)
     db.add_all(SaleLine(tenant_id=till.tenant_id, sale_id=sale.id,

@@ -75,6 +75,7 @@ class SalesDocument(TenantMixin, Base):
     total: Mapped[Decimal] = mapped_column(Numeric(19, 4))
     note: Mapped[str]
     sale_id: Mapped[UUID | None]
+    salesperson_id: Mapped[UUID | None]
 
 
 class Invoice(TenantMixin, Base):

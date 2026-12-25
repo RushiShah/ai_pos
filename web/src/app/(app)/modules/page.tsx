@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { useAction, useData } from "@/lib/use";
 
 export default function Modules() {
-  const { can } = useSession();
+  const { can, refresh } = useSession();
   const modules = useData<any[]>("/modules");
   const action = useAction();
   return (
@@ -28,6 +28,7 @@ export default function Modules() {
               <button type="button" disabled={action.busy} onClick={() => action.run(async () => {
                 await api(`/modules/${m.key}/${m.active ? "deactivate" : "activate"}`, { method: "POST" });
                 await modules.reload();
+                await refresh(); // the menu shows what is switched on
               })}>{m.active ? "Turn off" : "Turn on"}</button>
             )}
           </section>

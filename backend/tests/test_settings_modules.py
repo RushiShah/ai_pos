@@ -50,12 +50,12 @@ def test_branch_manager_cannot_change_tenant_settings(signup, member, org):
     assert put(user, 2, "branch", o["b2"]).status_code == 403
 
 
-def test_industry_modules_are_listed_but_not_yet_available(signup):
+def test_a_module_that_is_not_built_cannot_be_turned_on(signup):
     owner = signup()
     listed = {m["key"]: m for m in owner.get(f"{API}/modules").json()}
-    for key in ["retail", "restaurant", "hospitality", "salon", "pharmacy", "wholesale", "repair", "gym"]:
-        assert listed[key]["available"] is False
-    r = owner.post(f"{API}/modules/retail/activate")
+    assert set(listed) >= {"retail", "restaurant", "hospitality", "salon", "pharmacy", "wholesale", "repair", "gym"}
+    assert listed["restaurant"]["available"] and not listed["hospitality"]["available"]
+    r = owner.post(f"{API}/modules/hospitality/activate")
     assert r.status_code == 409 and r.json()["error"]["code"] == "not_available"
 
 

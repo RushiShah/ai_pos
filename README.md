@@ -111,6 +111,17 @@ reference, and each method's fee in percent. A sale can be split between methods
 cd backend; .venv\Scripts\python -m app.jobs
 ```
 
+## Industry modules
+
+Turn them on under **Modules**. Module screens need a connection; selling at the till still works offline.
+A module never takes money itself: it raises a bill that waits at the till under **Quotes and orders**.
+
+**Restaurant.** Set up tables, kitchen stations and choices under **Restaurant > Setup**. Open a table, add
+dishes, send them to the **Kitchen** screen, then bill the whole order or only some lines. Orders can be split,
+merged and moved. Voiding a dish already sent needs the void permission; giving one free needs approval.
+A recipe is a product of type kit, so selling the dish takes its ingredients from stock, and the
+**Menu margin** report shows each dish's ingredient cost. The delivery partner is simulated.
+
 ## Inventory
 
 **Stock** shows on hand, reserved by orders, available and incoming for each warehouse, with reorder points and

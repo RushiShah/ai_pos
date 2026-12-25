@@ -24,6 +24,8 @@ def add(module: ModuleManifest) -> None:
 
 
 # PRD 3.2 industry modules. Each becomes available when sub-project 6 builds it.
+BUILT = {"restaurant"}
+
 for _key, _name, _description in [
     ("retail", "Retail and grocery", "Scales, variable weight, shelf labels, replenishment"),
     ("restaurant", "Restaurant and food service", "Menus, tables, kitchen display, recipes"),
@@ -34,4 +36,4 @@ for _key, _name, _description in [
     ("repair", "Repair, service and warranty", "Work orders, parts, warranty"),
     ("gym", "Gym, club and memberships", "Plans, check-in, class booking"),
 ]:
-    add(ModuleManifest(key=_key, name=_name, description=_description))
+    add(ModuleManifest(key=_key, name=_name, description=_description, available=_key in BUILT))

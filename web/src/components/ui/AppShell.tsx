@@ -15,13 +15,20 @@ type Session = {
   /** true only if held for the whole business, which business-wide changes need */
   canEverywhere: (permission: string) => boolean;
   refresh: () => Promise<void>;
+  /** industry modules this business has switched on */
+  modules: Set<string>;
 };
 const SessionContext = createContext<Session | null>(null);
 export const useSession = () => useContext(SessionContext)!;
 
-const NAV: [string, Key, string?][] = [
+const NAV: [string, Key, string?, string?][] = [
   ["/", "nav.home"],
   ["/sales", "nav.sales", "sales.view"],
+  ["/restaurant", "nav.restaurant", "sales.view", "restaurant"],
+  ["/kitchen", "nav.kitchen", "kitchen.view", "restaurant"],
+  ["/appointments", "nav.appointments", "sales.view", "salon"],
+  ["/memberships", "nav.memberships", "sales.view", "gym"],
+  ["/repairs", "nav.repairs", "sales.view", "repair"],
   ["/shifts", "nav.shifts", "shifts.view"],
   ["/customers", "nav.customers", "customers.view"],
   ["/promotions", "nav.promotions", "promotions.view"],
@@ -66,9 +73,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         if (!(e instanceof ApiError && e.code === "mfa_enrolment_required")) throw e;
         router.replace("/account/security");
       }
+      const modules = new Set<string>(permissions.size
+        ? (await api("/modules")).filter((m: any) => m.active).map((m: any) => m.key) : []);
       applyTheme(tenant.branding?.theme ?? "fresh", tenant.branding?.accent);
       setSession({ user: me.user, tenant, can: (p) => permissions.has(p),
-        canEverywhere: (p) => businessWide.has(p), refresh: load });
+        canEverywhere: (p) => businessWide.has(p), modules, refresh: load });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) router.replace("/login");
       else setFailed(e instanceof Error ? e.message : String(e));
@@ -102,7 +111,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
           <ul className={open ? "open" : undefined}>
-            {NAV.filter(([, , permission]) => !permission || session.can(permission)).map(([href, key]) => (
+            {NAV.filter(([, , permission, module]) => (!permission || session.can(permission))
+              && (!module || session.modules.has(module))).map(([href, key]) => (
               <li key={href}>
                 <Link href={href} aria-current={path === href ? "page" : undefined}>{t(key)}</Link>
               </li>

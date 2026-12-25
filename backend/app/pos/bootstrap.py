@@ -14,6 +14,7 @@ from app.core.context import Ctx
 from app.core.reference import minor_units
 from app.customers import service as loyalty
 from app.customers.models import Customer
+from app.modules import billing, service as modules
 from app.payments import service as payments
 from app.org.models import Branch, Device, Register
 from app.pos.devices import Till
@@ -97,7 +98,7 @@ def build(db: Session, till: Till) -> dict:
         "loyalty": value("loyalty.enabled"),
         "discount_limit_percent": value("pos.discount_limit_percent"),
         "sale_fields": value("pos.sale_fields"),
-        "orders_enabled": value("sales.orders_enabled"),
+        "orders_enabled": value("sales.orders_enabled") or bool(modules.active_keys(db) & billing.BILLING_MODULES),
         "limits": {"offline_max_hours": value("pos.offline_max_hours"),
                    "offline_max_sales": value("pos.offline_max_sales")},
     })

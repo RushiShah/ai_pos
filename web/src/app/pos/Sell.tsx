@@ -6,6 +6,7 @@ import { componentsFor, localTime, priceFor, type Customer, type Product, type S
 import { deviceApi, uuid7 } from "@/lib/pos/device";
 import { releaseHolds } from "@/lib/pos/holds";
 import { applyPromotions } from "@/lib/pos/promotions";
+import { quotedPrice } from "@/lib/pos/quoted";
 import * as store from "@/lib/pos/store";
 import type { Tender } from "@/lib/pos/tender";
 import { amount, atLeast, calculate, difference, overLimit, sum, type Options } from "@/lib/pos/totals";
@@ -17,7 +18,7 @@ import { Receipt } from "./Receipt";
 import { Returns } from "./Returns";
 
 /** `price` is set only when the cashier changed it. */
-type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string; serials?: string };
+type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string; serials?: string; quoted?: string };
 type Loaded = { id: string; number: string; valid_until: string; deposit: string; lines: any[] };
 type Basket = {
   items: Item[]; discount: string; customerId?: string; name: string; phone: string; note: string; channel: string;
@@ -63,17 +64,14 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
     void releaseHolds(device.token); // anything left from a sale that was never finished
   }, [device.token]);
 
-  const quotedPrice = (product: Product, quantity: string, at: Date) => {
+  const listed = (product: Product, quantity: string, at = new Date(), item?: Item) => {
     const document = basket.document;
-    if (!document || at > new Date(document.valid_until)) return undefined;
-    // no more of the product across the whole basket than was quoted
-    const bought = basket.items.filter((i) => i.product_id === product.id)
-      .reduce((total, i) => total + Number(amount(i.quantity, 3) ?? 0), 0);
-    return document.lines.find((l) => l.product_id === product.id &&
-      atLeast(l.quantity, Math.max(bought, Number(quantity)).toFixed(3)))?.unit_price as string | undefined;
+    const promised = document && at <= new Date(document.valid_until)
+      ? item ? quotedPrice(document.lines, basket.items, item)
+        : quotedPrice(document.lines, basket.items, { product_id: product.id, quantity })
+      : undefined;
+    return promised ?? priceFor(data, product, quantity, at, customer?.price_group);
   };
-  const listed = (product: Product, quantity: string, at = new Date()) =>
-    quotedPrice(product, quantity, at) ?? priceFor(data, product, quantity, at, customer?.price_group);
 
   /** Price, tax and totals as of now; the same call builds what is sold. */
   const price = (at: Date) => {
@@ -83,7 +81,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
       const changed = item.price === undefined ? null : amount(item.price, places);
       return {
         product_id: product.id, name: product.name, sku: product.sku, quantity,
-        unit_price: changed ?? listed(product, quantity, at), override: changed !== null,
+        unit_price: changed ?? listed(product, quantity, at, item), override: changed !== null,
         discount: amount(item.discount || "0", places) ?? "0",
         components: customer?.tax_exempt ? [] : componentsFor(data, product.tax_category_id, at), choices: item.choices,
         ...(item.serials?.trim() ? { serials: item.serials.split(",").map((s) => s.trim()).filter(Boolean) } : {}),
@@ -253,7 +251,8 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
       ...EMPTY, customerId: d.customer?.id, name: d.customer?.name ?? "", phone: d.customer?.phone ?? "", note: d.note,
       document: { id: d.id, number: d.number, valid_until: d.valid_until, deposit: d.deposit, lines: d.lines },
       items: d.lines.filter((l: any) => products.has(l.product_id)).map((l: any) => ({
-        key: uuid7(), product_id: l.product_id, quantity: l.quantity, discount: "", choices: l.choices ?? [] })),
+        key: uuid7(), product_id: l.product_id, quantity: l.quantity, discount: "", choices: l.choices ?? [],
+        quoted: l.unit_price })),
     });
   };
 

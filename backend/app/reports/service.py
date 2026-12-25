@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.access import service as access
-from app.catalog.models import Brand, Category, Product
+from app.catalog.models import Brand, BundleComponent, Category, Product
 from app.core.context import Ctx
 from app.core.errors import AppError
 from app.customers import service as customers
@@ -399,7 +399,26 @@ def profit_loss(q: Query) -> dict:
     return table("line:Line:text, amount:Amount:money", [{"line": n, "amount": v} for n, v in lines], total=False)
 
 
+def menu_margin(q: Query) -> dict:
+    """Dishes made from ingredients, at today's ingredient costs."""
+    parts = {}
+    for c in q.db.scalars(select(BundleComponent).order_by(BundleComponent.id)):
+        parts.setdefault(c.bundle_id, []).append(c)
+    rows = []
+    for dish in q.db.scalars(select(Product).where(Product.id.in_(parts), Product.archived_at.is_(None))
+                             .order_by(Product.name)):
+        cost = sum((c.quantity * (q.db.get(Product, c.product_id).cost or ZERO) for c in parts[dish.id]
+                    if c.group_name is None), ZERO)
+        percent = ((dish.price - cost) * 100 / dish.price).quantize(Decimal(1)) if dish.price else ZERO
+        rows.append({"name": dish.name, "price": dish.price, "cost": cost, "margin": dish.price - cost,
+                     "percent": percent})
+    return table("name:Dish:text, price:Price:money, cost:Ingredient cost:money, margin:Margin:money,"
+                 " percent:Margin %:number", rows, total=False)
+
+
 REPORTS = {
+    "menu_margin": Report("Menu margin", "Price of each dish against the cost of its ingredients.", menu_margin,
+                          ("costs.view",), True),
     "sales": Report("Sales", "Sales and returns grouped any way you choose.", sales, grouped=True),
     "transactions": Report("Sales list", "Each sale behind the figures.", transactions),
     "margin": Report("Margin by product", "Net sales less the cost of the goods, an estimate from recorded costs.",
