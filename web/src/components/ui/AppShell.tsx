@@ -28,6 +28,7 @@ const NAV: [string, Key, string?][] = [
   ["/prices", "nav.prices", "products.view"],
   ["/taxes", "nav.taxes", "taxes.view"],
   ["/stock", "nav.stock", "inventory.view"],
+  ["/purchasing", "nav.purchasing", "purchasing.view"],
   ["/organisation", "nav.organisation", "branches.view"],
   ["/users", "nav.users", "users.view"],
   ["/roles", "nav.roles", "roles.view"],

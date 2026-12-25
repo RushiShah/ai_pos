@@ -17,6 +17,7 @@ from app.core.model import now
 from app.core.types import Quantity
 from app.org.models import Warehouse
 from app.payments.service import lock, money
+from app.purchasing.models import PurchaseOrder
 from app.sales.models import Sale, SalesDocument
 from app.settings_ import service as settings
 from app.stock import service
@@ -327,6 +328,11 @@ def incoming(db, warehouse_id: UUID) -> dict[str, Decimal]:
                                                          Transfer.status == "dispatched")):
         for line in lines:
             out[line["product_id"]] = out.get(line["product_id"], Decimal(0)) + Decimal(line["quantity"])
+    for lines in db.scalars(select(PurchaseOrder.lines).where(
+            PurchaseOrder.warehouse_id == warehouse_id, PurchaseOrder.status.in_(("approved", "part_received")))):
+        for line in lines:
+            due = Decimal(line["quantity"]) - Decimal(line["received"])
+            out[line["product_id"]] = out.get(line["product_id"], Decimal(0)) + due
     return out
 
 

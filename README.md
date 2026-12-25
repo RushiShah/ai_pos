@@ -83,6 +83,12 @@ posted once approved. Products can be tracked by batch and expiry (picked first-
 the customers who received them) or by serial number (entered at receipt and at the till). Stock is valued by
 weighted average cost or first in, first out.
 
+## Purchasing
+
+**Purchasing** holds suppliers with their terms and prices, purchase orders that need approval (or are built
+from what is low), goods receipts in part or full, supplier invoices matched against the order and what
+arrived, returns to suppliers, payments, balances and supplier performance.
+
 ## Printing and devices
 
 Receipts, credit notes, invoices and reports print through the browser, to any printer the device knows. A
