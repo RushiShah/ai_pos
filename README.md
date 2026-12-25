@@ -3,8 +3,8 @@
 Requirements: [requirements.md](requirements.md). Design: [docs/superpowers/specs](docs/superpowers/specs).
 
 **Built so far: the foundation (piece 1 of 9) and the sales path (piece 2):** catalog, prices, taxes, stock,
-customers, a cash till that works offline, manager approval, quotes, sales orders, invoices and a cancel log.
-Card payments, returns, shifts and hardware are piece 3 and not built yet.
+customers, a till that works offline, manager approval, quotes, sales orders, invoices and a cancel log.
+Of piece 3, payments are built. Shifts, cash management, returns and hardware support are not built yet.
 
 ## Run it (Windows PowerShell)
 
@@ -34,12 +34,25 @@ Open http://localhost:3000/signup.
 
 1. Add a register under **Organisation**, and have each cashier set a till PIN under **My security**.
 2. Open `/pos` while signed in as someone who may manage devices, and pick the register. That person is then signed out.
-3. Cashiers unlock with their PIN. F2 searches or scans, F9 takes cash.
+3. Cashiers unlock with their PIN. F2 searches or scans, F9 takes payment.
 
 Under **Settings → Sales** you set how much a cashier may discount without a manager (10% by default), extra
 fields to ask on each sale, how long quoted prices hold, and whether sales orders and invoices are on.
 Discounts above the limit and any price change need a manager's till PIN. Quotes and orders need a connection.
 The server checks that the named approver may approve, but takes the till's word that the PIN was typed.
+
+## Payments
+
+Under **Settings** choose the methods each branch takes (cash and card to begin with), which of them need a
+reference, and each method's fee in percent. A sale can be split between methods.
+
+- **Card (shop's own machine)** and other outside methods are recorded as the cashier says; nothing is checked.
+- **Card terminal (simulated)**, **gift card** and **customer credit** are confirmed by the server before the sale.
+- **Without a connection the till takes cash only.**
+- A named customer can pay part now and the rest later; a cashier who may not approve needs a manager's PIN.
+  Take the rest under **Unpaid sales** on the till, or on the sale under **Sales**.
+- Sales orders can take a deposit. An order with a deposit cannot be cancelled until refunds are built.
+- **Sales → Payments** totals what was received by method, with fees.
 
 Offline use needs the production build (`npm run build; npm start`) and either `localhost` or HTTPS.
 A till stops selling after 72 hours offline or 500 unsent sales (`pos.offline_max_hours`, `pos.offline_max_sales`).
@@ -64,7 +77,8 @@ On Windows, run web commands from a path with an upper-case drive letter (`D:\..
 |---|---|---|
 | Email, SMS | Stored and readable at `/api/v1/dev/outbox` (development only) | Provider account and adapter |
 | Single sign-on | Off. `SSO_MOCK=1` adds a marked button to the sign-in page, a stand-in that signs in any email **without a password** | Identity provider |
-| Payments, tax filing | Not used yet | Later sub-projects |
+| Card terminal | Approves, declines or loses its reply as you choose on screen | Payment provider account and adapter |
+| Tax filing | Not used yet | Later sub-projects |
 
 ## Before going live
 

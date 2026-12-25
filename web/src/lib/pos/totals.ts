@@ -23,7 +23,7 @@ const sub = (a: Q, b: Q) => add(a, [-b[0], b[1]]);
 const mul = (a: Q, b: Q) => q(a[0] * b[0], a[1] * b[1]);
 const div = (a: Q, b: Q) => q(a[0] * b[1], a[1] * b[0]);
 export const compare = (a: Q, b: Q) => Number(a[0] * b[1] > b[0] * a[1]) - Number(a[0] * b[1] < b[0] * a[1]);
-const sum = (values: Q[]) => values.reduce(add, ZERO);
+const totalOf = (values: Q[]) => values.reduce(add, ZERO);
 
 /** Round a non-negative fraction to a whole number. */
 function whole([n, d]: Q, mode: "half_up" | "half_even" | "down"): bigint {
@@ -53,12 +53,12 @@ function fractions(components: Component[]): [string, Q][] {
 
 /** Split an amount in proportion to the weights so the parts add up exactly. */
 function share(amount: Q, weights: Q[], unit: Q): Q[] {
-  const total = sum(weights);
+  const total = totalOf(weights);
   if (!total[0]) return weights.map(() => ZERO);
   const exact = weights.map((w) => div(mul(amount, w), total));
   const parts = exact.map((e) => mul([whole(div(e, unit), "down"), BigInt(1)], unit));
   const order = parts.map((_, i) => i).sort((i, j) => compare(sub(parts[i], exact[i]), sub(parts[j], exact[j])) || i - j);
-  const left = whole(div(sub(amount, sum(parts)), unit), "down");
+  const left = whole(div(sub(amount, totalOf(parts)), unit), "down");
   for (const i of order.slice(0, Number(left))) parts[i] = add(parts[i], unit);
   return parts;
 }
@@ -74,7 +74,7 @@ export function calculate(lines: CalcLine[], options: Options, orderDiscount = "
     return amount;
   });
   const discount = money(parse(orderDiscount));
-  if (compare(discount, sum(amounts)) > 0) throw new Error("The discount cannot be larger than the sale");
+  if (compare(discount, totalOf(amounts)) > 0) throw new Error("The discount cannot be larger than the sale");
   const shares = share(discount, amounts, unit);
   amounts = amounts.map((a, i) => sub(a, shares[i]));
 
@@ -82,22 +82,22 @@ export function calculate(lines: CalcLine[], options: Options, orderDiscount = "
   const out = lines.map((line, i) => {
     const amount = amounts[i];
     const parts = fractions(line.components);
-    const base = options.inclusive ? div(amount, add([BigInt(1), BigInt(1)], sum(parts.map(([, f]) => f)))) : amount;
+    const base = options.inclusive ? div(amount, add([BigInt(1), BigInt(1)], totalOf(parts.map(([, f]) => f)))) : amount;
     const taxes = new Map<string, Q>();
     for (const [name, fraction] of parts) {
       exact.set(name, add(exact.get(name) ?? ZERO, mul(base, fraction)));
       taxes.set(name, add(taxes.get(name) ?? ZERO, money(mul(base, fraction))));
     }
-    const tax = sum([...taxes.values()]);
+    const tax = totalOf([...taxes.values()]);
     return { net: options.inclusive ? sub(amount, tax) : amount, gross: options.inclusive ? amount : add(amount, tax), taxes };
   });
 
   const taxes = new Map<string, Q>();
   for (const [name, value] of exact) {
-    taxes.set(name, options.level === "total" ? money(value) : sum(out.map((l) => l.taxes.get(name) ?? ZERO)));
+    taxes.set(name, options.level === "total" ? money(value) : totalOf(out.map((l) => l.taxes.get(name) ?? ZERO)));
   }
-  const subtotal = money(sum(amounts));
-  const taxTotal = sum([...taxes.values()]);
+  const subtotal = money(totalOf(amounts));
+  const taxTotal = totalOf([...taxes.values()]);
   const net = options.inclusive ? sub(subtotal, taxTotal) : subtotal;
   const total = options.inclusive ? subtotal : add(subtotal, taxTotal);
   const step = parse(options.cash_step);
@@ -122,10 +122,11 @@ export function amount(text: string, places: number): string | null {
 
 /** Whether all discounts together exceed `limit` percent of the sale before them. */
 export function overLimit(lines: CalcLine[], orderDiscount: string, limit: number): boolean {
-  const gross = sum(lines.map((l) => mul(parse(l.quantity), parse(l.unit_price))));
-  const given = sum([parse(orderDiscount), ...lines.map((l) => parse(l.discount ?? "0"))]);
+  const gross = totalOf(lines.map((l) => mul(parse(l.quantity), parse(l.unit_price))));
+  const given = totalOf([parse(orderDiscount), ...lines.map((l) => parse(l.discount ?? "0"))]);
   return compare(mul(given, [BigInt(100), BigInt(1)]), mul(gross, [BigInt(limit), BigInt(1)])) > 0;
 }
 
 export const difference = (a: string, b: string, places: number) => format(sub(parse(a), parse(b)), places);
+export const sum = (values: string[], places: number) => format(values.map(parse).reduce(add, ZERO), places);
 export const atLeast = (a: string, b: string) => compare(parse(a), parse(b)) >= 0;

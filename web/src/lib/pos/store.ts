@@ -58,3 +58,10 @@ export const erase = () => run(["kv", "sales"], "readwrite", (tx) => {
   tx.objectStore("kv").clear();
   tx.objectStore("sales").clear();
 });
+
+/** Payment holds taken but not yet on a saved sale, so they can be given back after a restart. */
+export const holds = {
+  all: async () => (await get<string[]>("holds")) ?? [],
+  add: async (id: string) => put("holds", [...(await holds.all()), id]),
+  drop: async (ids: (string | undefined)[]) => put("holds", (await holds.all()).filter((h) => !ids.includes(h))),
+};

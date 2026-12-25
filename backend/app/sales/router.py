@@ -97,6 +97,7 @@ def one(id: UUID, ctx: CurrentCtx, db: Db):
                           "reference": p.reference, "at": p.created_at}
                          for p in db.scalars(select(Payment).where(Payment.sale_id == id)
                                              .order_by(Payment.created_at, Payment.id))],
+            "methods": [m for m in payments.methods(db, sale.branch_id) if m["key"] not in payments.AUTHORISED],
             "can_invoice": settings.get(db, "sales.invoices_enabled"),
             "conflicts": sum(n.kind == "conflict" for n in notes),
             "resolutions": [n.detail["note"] for n in notes if n.kind == "resolved"]}
@@ -112,13 +113,22 @@ def resolve(id: UUID, data: Resolve, ctx: CurrentCtx, db: Db):
     return {"ok": True}
 
 
+def _paid_lines(db, sale: Sale) -> list[str]:
+    rows = db.scalars(select(Payment).where(Payment.sale_id == sale.id).order_by(Payment.created_at, Payment.id)).all()
+    lines = [f"{payments.NAMES.get(p.method, p.method)} {payments.money(db, sale.tenant_id, p.amount)}"
+             + (f" ({p.reference})" if p.reference else "") for p in rows]
+    owed = sale.total - sum((p.amount for p in rows), Decimal(0))
+    return lines + ([f"Balance due {payments.money(db, sale.tenant_id, owed)}"] if owed > 0 else [])
+
+
 def receipt_text(db, sale: Sale) -> str:
     data, tenant = sale.payload, db.get(Tenant, sale.tenant_id)
     lines = [f"{line['quantity']} x {line['name']} @ {line['unit_price']}" for line in data["lines"]]
     taxes = [f"{name}: {value}" for name, value in data["totals"]["taxes"].items()]
     return "\n".join(filter(None, [
         tenant.branding.get("receipt_header") or tenant.name, f"Receipt {sale.number}", *(f"{k}: {v}" for k, v in data.get("fields", {}).items()), *lines, *taxes,
-        f"Total {sale.currency} {data['totals']['payable']}", tenant.branding.get("receipt_footer")]))
+        f"Total {sale.currency} {data['totals']['payable']}", *_paid_lines(db, sale),
+        tenant.branding.get("receipt_footer")]))
 
 
 def _send(db, sale: Sale, data: Send, actor_id) -> dict:

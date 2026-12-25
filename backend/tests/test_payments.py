@@ -135,3 +135,24 @@ def test_settlement_report_totals_each_method_with_its_fee(signup, member, app):
     assert len(report["items"]) == 3
     assert member(owner, "w@a.com", "Kitchen Staff").get(f"{API}/payments/report").status_code == 403
     assert signup("o@b.com").get(f"{API}/payments/report").json()["rows"] == []
+
+
+def test_the_receipt_shows_how_it_was_paid_and_what_is_owed(signup, app):
+    owner, item, till = shop(signup, app)
+    body = sale(till, owner, item, tendered="10", payments=[pay("cash", "10"), pay("card", "20", reference="TX1")],
+                customer={"id": str(new_id()), "name": "Asha", "phone": "07"})
+    submit(till, body)
+    text_ = owner.post(f"{API}/sales/{body['id']}/reprint").json()["text"]
+    assert "Cash 10.00" in text_ and "Card 20.00 (TX1)" in text_ and "Balance due 70.00" in text_
+
+
+def test_a_deposit_larger_than_the_sale_is_flagged(signup, app):
+    owner, item, till = shop(signup, app)
+    owner.put(f"{API}/settings/sales.orders_enabled", json={"value": True})
+    order = till.post(f"{API}/pos/documents", json={
+        "kind": "order", "cashier_id": owner.user["id"], "total": "200.00",
+        "lines": [{"product_id": item["id"], "name": item["name"], "quantity": "2", "unit_price": "100"}]}).json()
+    till.post(f"{API}/pos/documents/{order['id']}/deposit",
+              json={**pay("cash", "150"), "cashier_id": owner.user["id"]})
+    body = sale(till, owner, item, document_id=order["id"], tendered="0")
+    assert submit(till, body).json()["flags"] == ["overpaid"]

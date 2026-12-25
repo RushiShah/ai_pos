@@ -4,32 +4,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select } from "@/components/ui/Field";
 import { Empty, Problem } from "@/components/ui/States";
 import type { Product, Staff } from "@/lib/pos/catalog";
-import { amount, atLeast, difference } from "@/lib/pos/totals";
 import { tryPin } from "./Unlock";
-
-export function Pay({ payable, currency, places, onClose, onPay }: {
-  payable: string; currency: string; places: number; onClose: () => void; onPay: (tendered: string) => Promise<void>;
-}) {
-  const [given, setGiven] = useState(payable);
-  const [busy, setBusy] = useState(false);
-  const tendered = amount(given, places);
-  const enough = !!tendered && atLeast(tendered, payable);
-  return (
-    <Dialog title={`Cash: ${currency} ${payable}`} onClose={onClose}>
-      <form onSubmit={async (e) => {
-        e.preventDefault();
-        if (!enough || busy) return;
-        setBusy(true); // one press, one sale
-        await onPay(tendered);
-      }}>
-        <Field label="Cash received" inputMode="decimal" value={given} autoFocus
-          onFocus={(e) => e.target.select()} onChange={(e) => setGiven(e.target.value)} />
-        <p aria-live="polite">{enough ? `Change: ${difference(tendered, payable, places)}` : "Not enough yet"}</p>
-        <button disabled={!enough || busy}>Complete sale</button>
-      </form>
-    </Dialog>
-  );
-}
 
 export function Configure({ product, products, onClose, onAdd }: {
   product: Product; products: Map<string, Product>; onClose: () => void; onAdd: (choices: string[]) => void;
@@ -96,16 +71,23 @@ export function CancelBasket({ onClose, onConfirm }: { onClose: () => void; onCo
   );
 }
 
-export function Documents({ rows, currency, onClose, onLoad }:
-  { rows: any[]; currency: string; onClose: () => void; onLoad: (document: any) => void }) {
+export function Documents({ rows, currency, onClose, onLoad, onDeposit }: {
+  rows: any[]; currency: string; onClose: () => void;
+  onLoad: (document: any) => void; onDeposit: (document: any) => void;
+}) {
   return (
     <Dialog title="Quotes and orders" onClose={onClose} drawer>
       {!rows.length && <Empty text="Nothing is waiting" />}
       {rows.map((d) => (
         <div key={d.id} className="row spread line">
-          <span><strong>{d.number}</strong> {d.customer?.name} · {currency} {d.total}<br />
+          <span><strong>{d.number}</strong> {d.customer?.name} · {currency} {d.total}
+            {Number(d.deposit) > 0 && ` · deposit ${d.deposit}`}<br />
             Prices held until {new Date(d.valid_until).toLocaleDateString()}</span>
-          <button type="button" aria-label={`Load ${d.number}`} onClick={() => onLoad(d)}>Load</button>
+          <span className="row">
+            {d.kind === "order" && <button type="button" className="secondary" aria-label={`Take deposit on ${d.number}`}
+              onClick={() => onDeposit(d)}>Take deposit</button>}
+            <button type="button" aria-label={`Load ${d.number}`} onClick={() => onLoad(d)}>Load</button>
+          </span>
         </div>
       ))}
     </Dialog>

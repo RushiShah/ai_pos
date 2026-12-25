@@ -88,7 +88,7 @@ test("customers, approval, quote, order, cancel log and invoice", async ({ page,
   await page.getByText("Customer and notes").click();
   await page.getByLabel("Customer phone").fill("0700");
   await page.getByRole("button", { name: /Use Asha Traders/ }).click();
-  await page.getByRole("button", { name: "Take cash (F9)" }).click();
+  await page.getByRole("button", { name: "Pay (F9)" }).click();
   await dialog.getByLabel("Manager's till PIN").fill("482913");
   await dialog.getByRole("button", { name: "Approve" }).click();
   await pay();
@@ -108,9 +108,24 @@ test("customers, approval, quote, order, cancel log and invoice", async ({ page,
   await checkPage(page);
   await page.getByRole("button", { name: "Load Q-000001" }).click();
   await expect(page.getByRole("heading", { name: "Basket · Q-000001" })).toBeVisible();
-  await page.getByRole("button", { name: "Take cash (F9)" }).click();
+  await page.getByRole("button", { name: "Pay (F9)" }).click();
   await pay();
   await expect(receipt).toContainText("1000.00");
+  await page.getByRole("button", { name: "New sale" }).click();
+
+  // leaving a balance needs the manager, and keeps what was already taken
+  await quickKey.click();
+  await page.getByText("Customer and notes").click();
+  await page.getByLabel("Customer name").fill("Ben");
+  await page.getByRole("button", { name: "Pay (F9)" }).click();
+  await page.getByLabel("Cash received").fill("400");
+  await page.getByRole("button", { name: "Add payment" }).click();
+  await page.getByRole("button", { name: "Leave 600.00 to pay later" }).click();
+  await page.getByLabel("Manager's till PIN").fill("482913");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText("Still owed: 600.00")).toBeVisible();
+  await page.getByRole("button", { name: "Leave 600.00 to pay later" }).click();
+  await expect(receipt).toContainText("Balance due");
   await page.getByRole("button", { name: "New sale" }).click();
 
   await quickKey.click();
@@ -123,7 +138,7 @@ test("customers, approval, quote, order, cancel log and invoice", async ({ page,
   await signIn(page, owner);
   await expect(page.getByRole("heading", { level: 1, name: "Acme Traders" })).toBeVisible();
   await nav("Sales");
-  await expect(page.getByRole("row")).toHaveCount(3);
+  await expect(page.getByRole("row")).toHaveCount(4);
   await page.getByLabel("Needs review only").check();
   await expect(page.getByText("Price differs")).toHaveCount(0); // the change was approved
   await page.getByLabel("Needs review only").uncheck();

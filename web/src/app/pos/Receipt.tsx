@@ -30,8 +30,14 @@ export function Receipt({ data, device, sale, cashier, sync, onNew }: {
               <tr key={name}><td>{name}</td><td>{String(value)}</td></tr>
             ))}
             <tr><th scope="row">Total {data.tenant.currency}</th><td><strong>{sale.totals.payable}</strong></td></tr>
-            <tr><td>Cash</td><td>{sale.tendered}</td></tr>
-            <tr><td>Change</td><td>{sale.change}</td></tr>
+            {Number(sale.deposit) > 0 && <tr><td>Deposit paid</td><td>{sale.deposit}</td></tr>}
+            {sale.payments.map((p: any) => (
+              <tr key={p.id}><td>{sale.methods.find((m: any) => m.key === p.method)?.name ?? p.method}
+                {p.reference && ` (${p.reference})`}</td><td>{p.amount}</td></tr>
+            ))}
+            {Number(sale.tendered) > 0 && <><tr><td>Cash received</td><td>{sale.tendered}</td></tr>
+              <tr><td>Change</td><td>{sale.change}</td></tr></>}
+            {Number(sale.balance) > 0 && <tr><th scope="row">Balance due</th><td><strong>{sale.balance}</strong></td></tr>}
           </tbody>
         </table>
         {branding.receipt_footer && <p>{branding.receipt_footer}</p>}

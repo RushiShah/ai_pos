@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select } from "@/components/ui/Field";
 import { Badge, Loading, Notice, Problem } from "@/components/ui/States";
 import { api } from "@/lib/api";
+import { uuid7 } from "@/lib/pos/device";
 import { t } from "@/lib/i18n";
 import { money } from "@/lib/money";
 import { useAction, useData } from "@/lib/use";
@@ -29,6 +30,7 @@ function Detail({ id, onClose, onChange }: { id: string; onClose: () => void; on
   const action = useAction();
   const [copy, setCopy] = useState("");
   const [sent, setSent] = useState(false);
+  const [paymentId, setPaymentId] = useState(uuid7); // the same id if it has to be sent again
   const s = sale.data;
   return (
     <Dialog title={s ? `Receipt ${s.number}` : "Sale"} onClose={onClose} drawer>
@@ -39,7 +41,23 @@ function Detail({ id, onClose, onChange }: { id: string; onClose: () => void; on
         <Flags sale={s} />
         {s.conflicts > 0 && <Problem text="A different sale arrived with the same ID and was kept for review." />}
         <ul>{s.lines.map((l: any, i: number) => <li key={i}>{l.quantity} × {l.name} at {l.unit_price}</li>)}</ul>
-        <p><strong>Total {s.currency} {s.totals.payable}</strong> · Cash {s.tendered}{s.note && ` · ${s.note}`}</p>
+        <p><strong>Total {s.currency} {s.totals.payable}</strong>{s.note && ` · ${s.note}`}</p>
+        <ul aria-label="Payments">{s.payments.map((p: any, i: number) => (
+          <li key={i}>{p.method} {p.amount}{p.reference && ` (${p.reference})`}</li>
+        ))}</ul>
+        {Number(s.balance) > 0 && <>
+          <p><strong>Owed: {s.currency} {s.balance}</strong></p>
+          {can("payments.create") && <form onSubmit={action.submit(async (v) => {
+            await api(`/sales/${id}/payments`, { body: { ...v, id: paymentId } });
+            setPaymentId(uuid7());
+            await Promise.all([sale.reload(), onChange()]);
+          })}>
+            <Select label="Paid by" name="method" options={s.methods.map((m: any) => [m.key, m.name])} />
+            <Field label="Amount received" name="amount" inputMode="decimal" defaultValue={s.balance} required />
+            <Field label="Reference" name="reference" />
+            <button disabled={action.busy}>Record payment</button>
+          </form>}
+        </>}
         {s.resolutions.map((note: string, i: number) => <Notice key={i} text={`Reviewed: ${note}`} />)}
         {(s.flags.length > 0 || s.conflicts > 0) && !s.resolutions.length && can("sales.approve") && (
           <form onSubmit={action.submit(async (v) => {
@@ -104,6 +122,7 @@ function SaleList() {
           { key: "cashier", header: "Cashier" },
           { key: "customer", header: "Customer" },
           { key: "total", header: "Total", render: (s) => `${s.currency} ${money(s.total, s.currency)}` },
+          { key: "balance", header: "Owed", render: (s) => Number(s.balance) > 0 ? s.balance : "" },
           { key: "flags", header: "Review", render: (s) => <Flags sale={s} /> },
           { key: "actions", header: t("common.actions"), render: (s) => (
             <button type="button" className="secondary" aria-label={`View ${s.number}`} onClick={() => setOpen(String(s.id))}>View</button>
@@ -155,9 +174,27 @@ function CancelledList() {
   );
 }
 
-const VIEWS = { "Completed sales": SaleList, "Quotes and orders": DocumentList, "Cancelled baskets": CancelledList };
+function PaymentReport() {
+  const report = useData("/payments/report");
+  return (
+    <section className="card">
+      <DataTable caption="Payments by day and method" error={report.error}
+        rows={report.data?.rows.map((r: any) => ({ ...r, id: `${r.day} ${r.method}` }))} columns={[
+          { key: "day", header: "Day" },
+          { key: "method", header: "Method" },
+          { key: "count", header: "Payments" },
+          { key: "amount", header: "Amount" },
+          { key: "fee", header: "Fees" },
+        ]} />
+    </section>
+  );
+}
+
+const VIEWS = { "Completed sales": SaleList, "Quotes and orders": DocumentList, "Cancelled baskets": CancelledList,
+  "Payments": PaymentReport };
 
 export default function Sales() {
+  const { can } = useSession();
   const [view, setView] = useState<keyof typeof VIEWS>("Completed sales");
   const View = VIEWS[view];
   return (
@@ -167,7 +204,7 @@ export default function Sales() {
         <Link href="/pos">Open the till</Link>
       </div>
       <div className="row" role="group" aria-label="Show">
-        {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((name) => (
+        {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).filter((n) => n !== "Payments" || can("payments.view")).map((name) => (
           <button key={name} type="button" className={view === name ? undefined : "secondary"}
             aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>
         ))}

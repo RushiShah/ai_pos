@@ -168,8 +168,8 @@ def _payments(db: Session, data: SaleIn, customer, document, branch_id, approved
             counted.append((payment.method, payment.amount, payment.reference, payment.id))
         received = sum((c[1] for c in counted), Decimal(0))
         short = received < owed
-        if received > owed:
-            flags.add("overpaid")
+    if max(received, 0) > owed:  # a deposit can already be more than the sale
+        flags.add("overpaid")
     cash_missing = sum((p.amount for p in data.payments if p.method == "cash"), Decimal(0)) > data.tendered
     # leaving a balance is allowed for a known customer, with someone who may approve it
     if cash_missing or (short and not (customer and approved)):

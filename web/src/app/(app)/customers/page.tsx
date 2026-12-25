@@ -34,6 +34,7 @@ export default function Customers() {
           { key: "name", header: t("common.name") },
           { key: "phone", header: "Phone" },
           { key: "price_group", header: "Price group" },
+          { key: "credit", header: "Credit", render: (c) => Number(c.credit) ? c.credit : "" },
           { key: "tax_exempt", header: "Tax", render: (c) => c.tax_exempt ? <Badge>Exempt</Badge> : null },
           { key: "actions", header: t("common.actions"), render: (c) => can("customers.edit") ? (
             <span className="row">

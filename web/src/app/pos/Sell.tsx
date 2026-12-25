@@ -4,15 +4,19 @@ import { Field, Select } from "@/components/ui/Field";
 import { Empty, Notice, Problem } from "@/components/ui/States";
 import { componentsFor, priceFor, type Customer, type Product, type Staff, type TillData } from "@/lib/pos/catalog";
 import { deviceApi, uuid7 } from "@/lib/pos/device";
+import { releaseHolds } from "@/lib/pos/holds";
 import * as store from "@/lib/pos/store";
-import { amount, atLeast, calculate, difference, overLimit, type Options } from "@/lib/pos/totals";
-import { Approve, CancelBasket, Configure, Documents, Pay } from "./dialogs";
+import type { Tender } from "@/lib/pos/tender";
+import { amount, atLeast, calculate, difference, overLimit, sum, type Options } from "@/lib/pos/totals";
+import { Approve, CancelBasket, Configure, Documents } from "./dialogs";
+import { Balances, TakeMoney } from "./Money";
+import { Pay } from "./Pay";
 import type { Device } from "./Enrol";
 import { Receipt } from "./Receipt";
 
 /** `price` is set only when the cashier changed it. */
 type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string };
-type Loaded = { id: string; number: string; valid_until: string; lines: any[] };
+type Loaded = { id: string; number: string; valid_until: string; deposit: string; lines: any[] };
 type Basket = {
   items: Item[]; discount: string; customerId?: string; name: string; phone: string; note: string; channel: string;
   fields: Record<string, string>; document?: Loaded;
@@ -22,8 +26,8 @@ type Held = Basket & { key: string; at: string };
 const EMPTY: Basket = { items: [], discount: "", name: "", phone: "", note: "", channel: "in_store", fields: {} };
 const CHANNELS: [string, string][] = [["in_store", "In store"], ["phone", "Phone order"], ["delivery", "Delivery"]];
 
-export function Sell({ data, device, cashier, stopped, onSold, sync }: {
-  data: TillData; device: Device; cashier: Staff; stopped: boolean;
+export function Sell({ data, device, cashier, stopped, online: connected, onSold, sync }: {
+  data: TillData; device: Device; cashier: Staff; stopped: boolean; online: boolean;
   onSold: () => Promise<void>; sync: () => Promise<void>;
 }) {
   const [basket, setBasket] = useState<Basket>(EMPTY);
@@ -33,12 +37,16 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
   const [configure, setConfigure] = useState<Product>();
   const [dialog, setDialog] = useState<"pay" | "approve" | "cancel">();
   const [documents, setDocuments] = useState<any[]>();
+  const [asking, setAsking] = useState(false); // approval wanted while the payment screen stays open
   const [approval, setApproval] = useState<{ by: string; of: string }>();
   const [editing, setEditing] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<any>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const [balances, setBalances] = useState<any[]>();
+  /** money being taken outside a sale */
+  const [taking, setTaking] = useState<{ title: string; suggested?: string; send: (payment: any) => Promise<string> }>();
   const search = useRef<HTMLInputElement>(null);
   const products = useMemo(() => new Map(data.products.map((p) => [p.id, p])), [data]);
   const places = data.tenant.minor_units;
@@ -48,7 +56,8 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
   useEffect(() => {
     void store.get<Held[]>("held").then((h) => setHeld(h ?? []));
     search.current?.focus();
-  }, []);
+    void releaseHolds(device.token); // anything left from a sale that was never finished
+  }, [device.token]);
 
   const quotedPrice = (product: Product, quantity: string, at: Date) => {
     const document = basket.document;
@@ -98,6 +107,9 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
   const needsApproval = !cashier.can_discount && !!priced && (priced.lines.some((l) => l.override) ||
     overLimit(priced.lines, priced.orderDiscount, data.discount_limit_percent ?? 0));
   const approvedBy = approval?.of === seen ? approval.by : undefined;
+  const deposit = basket.document?.deposit ?? "0";
+  const methods = data.payment_methods ?? [{ key: "cash", name: "Cash", needs_reference: false }];
+  const usable = connected ? methods : methods.filter((m) => m.key === "cash"); // offline takes cash only
   const ready = !!basket.items.length && !problem && !stopped;
   const pay = () => setDialog(needsApproval && !approvedBy ? "approve" : "pay");
 
@@ -147,7 +159,9 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
   const buyer = () => (basket.name.trim() || basket.customerId
     ? { id: basket.customerId ?? uuid7(), name: basket.name.trim(), phone: basket.phone.trim() } : null);
 
-  const complete = async (tendered: string) => {
+  const complete = async (tender: Tender, balance: string) => {
+    // leaving money owed needs someone who may approve it
+    if (!atLeast("0", balance) && !cashier.can_discount && !approvedBy) return setAsking(true);
     const at = new Date();
     const sold = price(at);
     const fields = Object.fromEntries(Object.entries(basket.fields).filter(([, v]) => v.trim()));
@@ -158,16 +172,19 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
         id,
         body: {
           id, number: `${data.branch.code}-${data.register.code}-${data.device.number}-${String(count).padStart(5, "0")}`,
-          cashier_id: cashier.id, approved_by: needsApproval ? approvedBy : null, sold_at: at.toISOString(), currency,
+          cashier_id: cashier.id, approved_by: approvedBy ?? null, sold_at: at.toISOString(), currency,
           lines: sold.lines, options: sold.options, order_discount: sold.orderDiscount,
           totals: { net: sold.totals.net, taxes: sold.totals.taxes, total: sold.totals.total, payable: sold.totals.payable },
-          tendered, note: basket.note, channel: basket.channel, customer: who, fields,
+          tendered: tender.tendered, payments: tender.payments, note: basket.note, channel: basket.channel, customer: who, fields,
           document_id: basket.document?.lines.some((l) => sold.lines.some((s) => s.product_id === l.product_id))
             ? basket.document.id : null,
         },
       };
     });
-    setReceipt({ ...sale.body, change: difference(tendered, sold.totals.payable, places), lineTotals: sold.totals.lines });
+    await store.holds.drop(tender.payments.map((p) => p.authorisation_id));
+    const cash = sum(tender.payments.filter((p) => p.method === "cash").map((p) => p.amount), places);
+    setReceipt({ ...sale.body, change: difference(tender.tendered, cash, places), lineTotals: sold.totals.lines,
+      deposit, balance, methods });
     reset();
     await onSold();
   };
@@ -212,7 +229,7 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
     setDocuments(undefined);
     setBasket({
       ...EMPTY, customerId: d.customer?.id, name: d.customer?.name ?? "", phone: d.customer?.phone ?? "", note: d.note,
-      document: { id: d.id, number: d.number, valid_until: d.valid_until, lines: d.lines },
+      document: { id: d.id, number: d.number, valid_until: d.valid_until, deposit: d.deposit, lines: d.lines },
       items: d.lines.filter((l: any) => products.has(l.product_id)).map((l: any) => ({
         key: uuid7(), product_id: l.product_id, quantity: l.quantity, discount: "", choices: l.choices ?? [] })),
     });
@@ -267,8 +284,23 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
       <section className="card stack" aria-label="Basket">
         <div className="row spread">
           <h2>Basket{basket.document && ` · ${basket.document.number}`}</h2>
-          <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={() => online(async () =>
-            setDocuments(await deviceApi(device.token, "/pos/documents")))}>Quotes and orders</button>
+          <span className="row">
+            <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={() => online(async () =>
+              setDocuments(await deviceApi(device.token, "/pos/documents")))}>Quotes and orders</button>
+            <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={() => online(async () =>
+              setBalances(await deviceApi(device.token, "/pos/balances")))}>Unpaid sales</button>
+            {methods.some((m) => m.key === "gift_card") && <button type="button" className="secondary"
+              onClick={() => setTaking({ title: "Sell a gift card", send: async (payment) => {
+                const card = await deviceApi(device.token, "/pos/gift-cards", { ...payment, cashier_id: cashier.id });
+                return `Gift card ${card.code} holds ${currency} ${card.balance}`;
+              } })}>Sell gift card</button>}
+            {customer && methods.some((m) => m.key === "credit") && <button type="button" className="secondary"
+              onClick={() => setTaking({ title: `Top up ${customer.name}`, send: async (payment) => {
+                const credit = await deviceApi(device.token, `/pos/customers/${customer.id}/topup`,
+                  { ...payment, cashier_id: cashier.id });
+                return `${customer.name} now has ${currency} ${credit.balance} credit`;
+              } })}>Top up credit</button>}
+          </span>
         </div>
         {!basket.items.length && <Empty text="Scan or tap a product to start" />}
         {basket.items.map((item, index) => {
@@ -338,7 +370,7 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
           )}
           {needsApproval && <p role="status">{approvedBy ? "Approved by a manager" : "A manager must approve this"}</p>}
           <div className="row">
-            <button type="button" disabled={!ready} onClick={pay}>Take cash (F9)</button>
+            <button type="button" disabled={!ready} onClick={pay}>Pay (F9)</button>
             <button type="button" className="secondary" onClick={async () => {
               await saveHeld([...held, { ...basket, key: uuid7(), at: new Date().toISOString() }]);
               reset();
@@ -363,12 +395,26 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
         ))}
       </section>
 
-      {dialog === "pay" && priced && <Pay payable={priced.totals.payable} currency={currency} places={places}
-        onClose={() => setDialog(undefined)} onPay={complete} />}
-      {dialog === "approve" && <Approve approvers={data.staff.filter((s) => s.can_discount)}
-        onClose={() => setDialog(undefined)} onApproved={(by) => { setApproval({ by, of: seen }); setDialog("pay"); }} />}
+      {dialog === "pay" && priced && <Pay token={device.token} cashierId={cashier.id} customerId={basket.customerId} named={!!buyer()}
+        owed={difference(priced.totals.payable, deposit, places)} deposit={deposit} currency={currency} places={places}
+        methods={usable} onClose={() => setDialog(undefined)} onPay={complete} />}
+      {(dialog === "approve" || asking) && <Approve approvers={data.staff.filter((s) => s.can_discount)}
+        onClose={() => { if (asking) setAsking(false); else setDialog(undefined); }}
+        onApproved={(by) => { setApproval({ by, of: seen }); setAsking(false); setDialog("pay"); }} />}
       {dialog === "cancel" && <CancelBasket onClose={() => setDialog(undefined)} onConfirm={cancel} />}
-      {documents && <Documents rows={documents} currency={currency} onClose={() => setDocuments(undefined)} onLoad={load} />}
+      {documents && <Documents rows={documents} currency={currency} onClose={() => setDocuments(undefined)} onLoad={load}
+        onDeposit={(d) => { setDocuments(undefined); setTaking({ title: `Deposit on ${d.number}`, send: async (payment) => {
+          const saved = await deviceApi(device.token, `/pos/documents/${d.id}/deposit`, { ...payment, cashier_id: cashier.id });
+          return `${d.number} now has ${currency} ${saved.deposit} deposit`;
+        } }); }} />}
+      {balances && <Balances rows={balances} currency={currency} onClose={() => setBalances(undefined)}
+        onPick={(sale) => { setBalances(undefined); setTaking({ title: `Payment for ${sale.number}`, suggested: sale.balance,
+          send: async (payment) => {
+            const left = await deviceApi(device.token, `/pos/sales/${sale.id}/payments`, { ...payment, cashier_id: cashier.id });
+            return `${sale.number} now owes ${currency} ${left.balance}`;
+          } }); }} />}
+      {taking && <TakeMoney title={taking.title} suggested={taking.suggested} methods={methods} places={places}
+        onClose={() => setTaking(undefined)} onTake={taking.send} />}
       {configure && <Configure product={configure} products={products} onClose={() => setConfigure(undefined)}
         onAdd={(choices) => { setConfigure(undefined); add(configure, choices); }} />}
     </div>

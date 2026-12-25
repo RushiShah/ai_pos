@@ -11,6 +11,7 @@ export type Staff = { id: string; name: string; can_discount: boolean; verifier:
 export type Customer = {
   id: string; name: string; phone: string | null; price_group: string | null; tax_exempt: boolean;
 };
+export type Method = { key: string; name: string; needs_reference: boolean };
 export type TillData = {
   tenant: { name: string; currency: string; locale: string; timezone: string; minor_units: number; branding: any };
   branch: { id: string; name: string; code: string; address: Record<string, string> };
@@ -25,6 +26,7 @@ export type TillData = {
   tax_categories: { id: string; name: string; rates: { effective_from: string; components: Component[] }[] }[];
   tax_options: Omit<Options, "minor_units">;
   staff: Staff[];
+  payment_methods: Method[];
   customers: Customer[];
   discount_limit_percent: number;
   sale_fields: string[];

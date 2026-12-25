@@ -121,6 +121,59 @@ function SalesRules() {
   );
 }
 
+const METHODS: [string, string][] = [["cash", "Cash"], ["card", "Card (shop's own machine)"], ["qr", "QR / UPI"],
+  ["bank", "Bank transfer"], ["gift_card", "Gift card"], ["credit", "Customer credit"],
+  ["terminal", "Card terminal (simulated)"]];
+
+function PaymentRules() {
+  const settings = useData("/settings");
+  const action = useAction();
+  const [saved, setSaved] = useState(false);
+  if (settings.error) return <Problem text={settings.error} />;
+  if (!settings.data) return <Loading />;
+  const value = (key: string) =>
+    settings.data.values.find((v: any) => v.key === key && v.scope_type === "tenant")?.value
+    ?? settings.data.definitions.find((d: any) => d.key === key)?.default;
+  const on: string[] = value("payments.methods");
+  const custom = on.filter((m) => !METHODS.some(([key]) => key === m));
+  const fees = Object.entries(value("payments.fees")).map(([k, v]) => `${k}: ${v}`).join(", ");
+  const list = (text: string) => text.split(",").map((s) => s.trim()).filter(Boolean);
+  return (
+    <form className="card" onSubmit={action.submit(async (v, form) => {
+      setSaved(false);
+      const next: Record<string, unknown> = {
+        "payments.methods": [...form.getAll("method"), ...list(v.custom)],
+        "payments.require_reference": list(v.references),
+        "payments.fees": Object.fromEntries(list(v.fees).map((f) => f.split(":").map((s) => s.trim()))),
+      };
+      for (const [key, wanted] of Object.entries(next)) {
+        if (JSON.stringify(wanted) !== JSON.stringify(value(key)))
+          await api(`/settings/${key}`, { method: "PUT", body: { value: wanted } });
+      }
+      await settings.reload();
+      setSaved(true);
+    })}>
+      <h2>Payments</h2>
+      <fieldset className="stack">
+        <legend>Ways to pay</legend>
+        {METHODS.map(([key, label]) => (
+          <label className="check" key={key}>
+            <input type="checkbox" name="method" value={key} defaultChecked={on.includes(key)} />{label}
+          </label>
+        ))}
+      </fieldset>
+      <Field label="Other ways to pay" name="custom" defaultValue={custom.join(", ")}
+        hint="Comma separated, for example Meal voucher" />
+      <Field label="Ask for a reference" name="references" defaultValue={value("payments.require_reference").join(", ")}
+        hint="Method keys, for example card, bank" />
+      <Field label="Fees in percent" name="fees" defaultValue={fees} hint="For example card: 2.5, qr: 1" />
+      {action.error && <Problem text={action.error} />}
+      {saved && <Notice text={t("common.saved")} />}
+      <button disabled={action.busy}>Save payment rules</button>
+    </form>
+  );
+}
+
 export default function Settings() {
   const { can } = useSession();
   return (
@@ -129,6 +182,7 @@ export default function Settings() {
       <div className="cards">
         <Appearance />
         {can("settings.edit") && <SalesRules />}
+        {can("settings.edit") && <PaymentRules />}
         {can("security.administer") && <SecurityRules />}
         {(can("tenant.export") || can("tenant.administer")) && <BusinessData />}
       </div>

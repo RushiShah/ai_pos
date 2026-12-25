@@ -152,7 +152,7 @@ export default function Till() {
       {stop && <Problem text={stop} />}
       {rejected.length > 0 && <Problem text={`The server refused: ${rejected.join("; ")}`} />}
       {cashier
-        ? <Sell data={data} device={state.device} cashier={cashier} stopped={!!stop}
+        ? <Sell data={data} device={state.device} cashier={cashier} stopped={!!stop} online={online}
             onSold={async () => { await count(); void sync(); }} sync={() => sync(true)} />
         : <Unlock data={data} onUnlock={setCashier} onForget={waiting ? undefined : async () => {
             await store.erase();
