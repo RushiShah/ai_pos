@@ -27,6 +27,7 @@ from app.sales.models import Sale, SalesDocument
 from app.sales.schemas import SaleIn
 from app.settings_ import service as settings
 from app.shifts import service as shifts
+from app.staff import service as staff
 
 router = APIRouter(tags=["returns"])
 
@@ -248,6 +249,7 @@ def take_back(data: ReturnIn, till: devices.Till = Depends(devices.identify)):
             service.give_value(db, till.tenant_id, sale, r.method, r.amount, refund.id)
         db.flush()
         loyalty.take_back(db, sale, row.id)
+        staff.take_back(db, sale, row.id)
         audit.record(db, tenant_id=till.tenant_id, actor_id=data.cashier_id, action="sale.return",
                      entity_type="sale", entity_id=sale.id,
                      after={"number": number, "total": str(value), "approved_by": approver, "reason": data.reason})

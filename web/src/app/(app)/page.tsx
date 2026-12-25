@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ClockCard } from "@/components/ClockCard";
 import { useSession } from "@/components/ui/AppShell";
 import { useData } from "@/lib/use";
 
@@ -25,7 +26,7 @@ export default function Dashboard() {
         {can("registers.view") && <Count label="Registers" path="/registers" href="/organisation" />}
         {can("users.view") && <Count label="Users" path="/users" href="/users" />}
       </div>
-      <p>Checkout and offline selling arrive with the next stage of the build.</p>
+      <ClockCard />
     </>
   );
 }

@@ -2,7 +2,7 @@
 import type { Verifier } from "./catalog";
 
 /** A finished sale, or with a kind, something else that happened at the till and must reach the server. */
-export type QueuedSale = { id: string; body: any; kind?: "cancel" | "shift_open" | "cash" | "shift_close"; error?: string };
+export type QueuedSale = { id: string; body: any; kind?: "cancel" | "shift_open" | "cash" | "shift_close" | "attendance" | "tip"; error?: string };
 export type SaleQueue = {
   all(): Promise<QueuedSale[]>;
   remove(id: string): Promise<unknown>;

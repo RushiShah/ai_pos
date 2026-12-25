@@ -21,7 +21,7 @@ type Item = { key: string; product_id: string; quantity: string; discount: strin
 type Loaded = { id: string; number: string; valid_until: string; deposit: string; lines: any[] };
 type Basket = {
   items: Item[]; discount: string; customerId?: string; name: string; phone: string; note: string; channel: string;
-  fields: Record<string, string>; document?: Loaded; coupon?: string;
+  fields: Record<string, string>; document?: Loaded; coupon?: string; seller?: string;
 };
 type Held = Basket & { key: string; at: string };
 
@@ -180,6 +180,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
     id: uuid7(), number: `${data.branch.code}-${data.register.code}-${data.device.number}-${String(count).padStart(5, "0")}`,
     cashier_id: cashier.id, approved_by: approvedBy ?? null, sold_at: at.toISOString(), currency,
     lines: sold.lines, options: sold.options, order_discount: sold.orderDiscount,
+    ...(basket.seller ? { salesperson_id: basket.seller } : {}),
     ...(sold.offers.length ? { promotions: sold.offers, coupon_codes: sold.codes } : {}),
     totals: { net: sold.totals.net, taxes: sold.totals.taxes, total: sold.totals.total, payable: sold.totals.payable },
     tendered, payments, ...(shiftId ? { shift_id: shiftId } : {}), note: basket.note, channel: basket.channel,
@@ -389,6 +390,10 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
               {customer?.tax_exempt && <p>This customer is tax exempt.</p>}
               {customer && Number(customer.owed ?? 0) > 0 && <p>Already owes {currency} {customer.owed}</p>}
               {customer && data.loyalty && <p>{customer.points} loyalty points</p>}
+              <Select label="Sold by" value={basket.seller ?? ""}
+                options={[["", cashier.name], ...data.staff.filter((s) => s.id !== cashier.id)
+                  .map((s): [string, string] => [s.id, s.name])]}
+                onChange={(e) => setBasket({ ...basket, seller: e.target.value || undefined })} />
               <Select label="Order type" options={CHANNELS} value={basket.channel}
                 onChange={(e) => setBasket({ ...basket, channel: e.target.value })} />
               <Field label="Note" maxLength={500} value={basket.note}

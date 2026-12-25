@@ -86,6 +86,15 @@ reference, and each method's fee in percent. A sale can be split between methods
   each is named on the sale, and the server checks them.
 - **Campaigns** send a message (simulated) to customers who agreed to that channel.
 
+## Staff
+
+- **Clock in and out**, with breaks, from the Home page or the till (works offline). Managers see timesheets, fix a
+  day with a reason (the original stays), and plan the rota.
+- **Commission** rules by everything, category, product or person; the most specific wins. It is worked out on the
+  value before tax when the sale happens, credited to the *Sold by* person, and taken back on returns.
+- **Tips** are recorded on the till for a person. **Payroll** is a CSV of hours, base pay at the hourly rate,
+  commission and tips. No statutory payroll is calculated.
+
 ## Inventory
 
 **Stock** shows on hand, reserved by orders, available and incoming for each warehouse, with reorder points and

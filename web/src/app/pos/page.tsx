@@ -10,6 +10,7 @@ import * as store from "@/lib/pos/store";
 import { applyTheme } from "@/lib/theme";
 import { Enrol, type Device } from "./Enrol";
 import { Sell } from "./Sell";
+import { StaffPanel } from "./StaffPanel";
 import { OpenDrawer, ShiftPanel } from "./Shift";
 import { Unlock } from "./Unlock";
 
@@ -35,6 +36,7 @@ export default function Till() {
   const [stopped, setStopped] = useState("");
   const [shift, setShift] = useState<OpenShift | null>(null);
   const [managing, setManaging] = useState(false);
+  const [clocking, setClocking] = useState(false);
   const running = useRef(false);
   const failures = useRef(0);
   const nextTry = useRef(0);
@@ -44,7 +46,8 @@ export default function Till() {
     const sales = await store.queue.all();
     setWaiting(sales.length);
     setRejected(sales.filter((s) => s.error)
-      .map((s) => `${s.body.number ?? (s.kind === "cancel" ? "Cancelled basket" : "Shift entry")}: ${s.error}`));
+      .map((s) => `${s.body.number ?? (s.kind === "cancel" ? "Cancelled basket" : s.kind === "attendance" ? "Clock entry"
+        : s.kind === "tip" ? "Tip" : "Shift entry")}: ${s.error}`));
   }, []);
 
   /** Send waiting sales and refresh the cached data. Waits longer after each failure unless forced. */
@@ -165,11 +168,14 @@ export default function Till() {
           {cashier && shift && <button type="button" className="secondary" onClick={() => setManaging(true)}>Shift</button>}
           {cashier && !shift && !data.require_shift && <button type="button" className="secondary"
             onClick={() => setManaging(true)}>Open shift</button>}
+          {cashier && <button type="button" className="secondary" onClick={() => setClocking(true)}>Clock and tips</button>}
           {cashier && <button type="button" className="secondary" onClick={() => setCashier(undefined)}>Lock</button>}
         </div>
       </header>
       {stop && <Problem text={stop} />}
       {rejected.length > 0 && <Problem text={`The server refused: ${rejected.join("; ")}`} />}
+      {clocking && cashier && <StaffPanel data={data} cashier={cashier} onClose={() => setClocking(false)}
+        onQueued={async () => { await count(); void sync(true); }} />}
       {managing && cashier && shift && <ShiftPanel data={data} device={state.device} cashier={cashier} shift={shift}
         onClose={() => setManaging(false)} onQueued={async () => { await count(); void sync(true); }}
         onClosed={async () => { setManaging(false); await moved(null); }} />}

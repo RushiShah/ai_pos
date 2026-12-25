@@ -9,5 +9,5 @@ export const adopt = (server: OpenShift | null, local: OpenShift | null, queued:
 /** Where each kind of queued entry is sent. */
 export const PATHS = {
   sale: "/pos/sales", cancel: "/pos/cancellations", shift_open: "/pos/shifts", cash: "/pos/cash",
-  shift_close: "/pos/shifts/close",
+  shift_close: "/pos/shifts/close", attendance: "/pos/attendance", tip: "/pos/tips",
 };

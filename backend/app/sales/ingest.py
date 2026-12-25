@@ -28,6 +28,7 @@ from app.sales.models import Sale, SaleLine, SaleNote, SalesDocument
 from app.sales.schemas import CustomerRef, SaleIn
 from app.shifts import service as shifts
 from app.shifts.models import Shift
+from app.staff import service as staff
 from app.stock import service as stock
 from app.tax import service as tax
 from app.tax.engine import calculate
@@ -301,6 +302,8 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
     for hold in holds:
         hold.status, hold.sale_id = "used", sale.id
     promotions.record(db, sale, data)
+    named = data.salesperson_id and db.get(User, data.salesperson_id)
+    staff.earn(db, sale, data, products, named.id if named else data.cashier_id)
     if customer:
         loyalty.earn(db, sale, customer)
     db.add_all(SaleLine(tenant_id=till.tenant_id, sale_id=sale.id,

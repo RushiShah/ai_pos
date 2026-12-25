@@ -7,7 +7,7 @@ PUBLIC = {
     "/health", "/reference", "/dev/outbox", "/auth/signup", "/auth/login", "/auth/accept-invite",
     "/pos/bootstrap", "/pos/sales", "/pos/cancellations", "/pos/documents",
     "/pos/authorisations", "/pos/authorisations/{id}", "/pos/authorisations/{id}/reverse", "/pos/gift-cards",
-    "/pos/gift-cards/{code}", "/pos/customers/{id}/topup", "/pos/customers/{id}/redeem", "/pos/balances", "/pos/sales/{id}/payments",
+    "/pos/gift-cards/{code}", "/pos/customers/{id}/topup", "/pos/customers/{id}/redeem", "/pos/attendance", "/pos/tips", "/pos/balances", "/pos/sales/{id}/payments",
     "/pos/documents/{id}/deposit", "/pos/sales/{id}/receipt", "/pos/shifts", "/pos/shifts/close",
     "/pos/shifts/{id}", "/pos/cash",
     "/pos/returns", "/pos/returns/quote", "/pos/returns/search", "/pos/returns/sale/{ref}", "/pos/documents/{id}/refund",  # device token, checked in test_pos

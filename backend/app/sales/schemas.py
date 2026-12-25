@@ -84,5 +84,6 @@ class SaleIn(BaseModel):
     order_type: str = Field("", max_length=50)
     channel: Literal["in_store", "online", "delivery", "phone", "other"] = "in_store"
     shift_id: UUID | None = None
+    salesperson_id: UUID | None = None  # who earns the commission; the cashier when unnamed
     promotions: list[AppliedPromotion] = Field([], max_length=2000)
     coupon_codes: list[Annotated[str, Field(max_length=40)]] = Field([], max_length=10)
