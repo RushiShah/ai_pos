@@ -6,6 +6,7 @@ import { Field, Select } from "@/components/ui/Field";
 import { Loading, Notice, Problem } from "@/components/ui/States";
 import { api, setCsrf } from "@/lib/api";
 import { useAction, useData } from "@/lib/use";
+import { Settings, Tickets } from "./Support";
 
 /** The service operator's console. Separate accounts from any business, made on the server's command line. */
 export default function Platform() {
@@ -45,8 +46,10 @@ function Console({ email, onOut }: { email: string; onOut: () => void }) {
           onClick={async () => { await api("/platform/logout", { method: "POST" }); onOut(); }}>Sign out</button></span>
       </div>
       <Tabs label="Console sections" value={tab} onChange={setTab}
-        tabs={[["tenants", "Businesses"], ["plans", "Plans and switches"], ["health", "Health"], ["audit", "Operator log"]]} />
+        tabs={[["tenants", "Businesses"], ["support", "Support"], ["settings", "Settings"], ["plans", "Plans and switches"], ["health", "Health"], ["audit", "Operator log"]]} />
       {tab === "tenants" && <Tenants />}
+      {tab === "support" && <Tickets />}
+      {tab === "settings" && <Settings />}
       {tab === "plans" && <Plans />}
       {tab === "health" && <Health />}
       {tab === "audit" && <Audit />}
@@ -73,7 +76,7 @@ function Tenants() {
       <Field label="Find a business" type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
       <DataTable caption="Businesses" rows={rows.data} error={rows.error} columns={[
         { key: "name", header: "Business" }, { key: "country", header: "Country" }, { key: "status", header: "Status" },
-        { key: "plan", header: "Plan", render: (r: any) => `${r.plan} Â· ${r.subscription}` },
+        { key: "plan", header: "Plan", render: (r: any) => `${r.plan} · ${r.subscription}` },
         { key: "usage", header: "Use", render: (r: any) =>
           `${r.usage.users} users, ${r.usage.branches} branches, ${r.usage.ai_requests} questions this month` },
         { key: "act", header: "Actions", render: (r: any) => <span className="row">
@@ -98,7 +101,7 @@ function Tenants() {
         <p>Granted for: {view.reason}. Users {view.users}; sales in 30 days {view.sales_30_days}, of which flagged{" "}
           {view.flagged_sales_30_days}.</p>
         <ul aria-label="Recent activity">{view.recent_activity.map((a: any, i: number) =>
-          <li key={i}>{new Date(a.at).toLocaleString()} Â· {a.action}</li>)}</ul>
+          <li key={i}>{new Date(a.at).toLocaleString()} · {a.action}</li>)}</ul>
       </div>}
     </section>
   );
@@ -145,8 +148,14 @@ function Health() {
   return (
     <section className="card stack">
       {health.error && <Problem text={health.error} />}
-      {health.data && <ul aria-label="Health">{Object.entries(health.data).map(([key, value]) =>
-        <li key={key}>{key.replace("_", " ")}: <strong>{String(value)}</strong></li>)}</ul>}
+      {health.data && <ul aria-label="Health">{Object.entries(health.data).filter(([key]) => key !== "recent_errors")
+        .map(([key, value]) => <li key={key}>{key.replace("_", " ")}: <strong>{String(value)}</strong></li>)}</ul>}
+      {health.data?.recent_errors.length > 0 && <>
+        <h2>Unexpected failures</h2>
+        <ul aria-label="Unexpected failures">{health.data.recent_errors.map((e: any) => <li key={e.request_id}>
+          {new Date(e.at).toLocaleString()} · {e.type} in {e.where || "a library"} · {e.path} · request {e.request_id}</li>)}
+        </ul>
+      </>}
       <button type="button" className="secondary" onClick={() => void health.reload()}>Check again</button>
     </section>
   );

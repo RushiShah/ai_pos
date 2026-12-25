@@ -58,6 +58,7 @@ const NAV: [string, Key, string?, string?][] = [
   ["/modules", "nav.modules", "modules.view"],
   ["/billing", "nav.billing", "tenant.view"],
   ["/audit", "nav.audit", "audit.view"],
+  ["/support", "nav.support", "tenant.view"],
   ["/account/security", "nav.security"],
 ];
 
@@ -68,6 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState("");
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
 
   const load = async () => {
     try {
@@ -104,6 +106,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (signedIn) api("/notifications/unread").then((r) => setUnread(r.count), () => {});
   }, [signedIn, path]);
+
+  useEffect(() => {
+    if (signedIn) api("/support/notice").then((r) => setAnnouncement(r.announcement), () => {});
+  }, [signedIn]);
 
   if (failed) return <Problem text={failed} />;
   if (!session) return <Loading />;
@@ -144,6 +150,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <LanguagePicker />
             <button type="button" className="secondary" onClick={signOut}>{t("nav.signOut")}</button>
           </div>
+          {announcement && <p className="notice">{announcement}</p>}
           {children}
         </main>
       </div>

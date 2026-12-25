@@ -43,6 +43,7 @@ const en = {
   "nav.repairs": "Repairs",
   "nav.hotel": "Rooms",
   "nav.hardware": "Devices",
+  "nav.support": "Help",
   "nav.wholesale": "Wholesale",
   "nav.pharmacy": "Pharmacy",
   "nav.labels": "Shelf labels",

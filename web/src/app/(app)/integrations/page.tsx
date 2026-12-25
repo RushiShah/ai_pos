@@ -6,6 +6,7 @@ import { Notice, Problem } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useAction, useData } from "@/lib/use";
+import { DeadLetters, KeyUsage } from "./Operations";
 
 const SCOPES = [["catalog:read", "Read products, prices and availability"], ["orders:write", "Place and follow orders"],
   ["orders:read", "Read orders"]];
@@ -18,6 +19,7 @@ export default function Integrations() {
   const deliveries = useData<any[]>("/webhooks/deliveries");
   const action = useAction();
   const [secret, setSecret] = useState("");
+  const [using, setUsing] = useState<any>();
   return (
     <>
       <h1>{t("nav.integrations")}</h1>
@@ -26,7 +28,8 @@ export default function Integrations() {
       <section className="card stack">
         <h2>API keys</h2>
         <p>Online shops and other systems use a key to read products and send orders. See the{" "}
-          <a href="/api/v1/docs" target="_blank" rel="noreferrer">API documentation</a>. A test key places orders that
+          <a href="/api/v1/docs" target="_blank" rel="noreferrer">API documentation</a>. Send an{" "}
+          <code>Idempotency-Key</code> header with each order so that a retry cannot place it twice. A test key places orders that
           reserve no stock and take no money.</p>
         <DataTable caption="API keys" rows={keys.data} error={keys.error} columns={[
           { key: "name", header: t("common.name") },
@@ -34,6 +37,8 @@ export default function Integrations() {
           { key: "sandbox", header: "Mode", render: (k: any) => k.sandbox ? "Test" : "Live" },
           { key: "calls", header: "Calls" },
           { key: "last_used_at", header: "Last used", render: (k: any) => k.last_used_at ? new Date(k.last_used_at).toLocaleString() : "Never" },
+          { key: "use", header: "History", render: (k: any) => <button type="button" className="secondary"
+            onClick={() => setUsing(k)}>Use of {k.name}</button> },
           { key: "act", header: "Actions", render: (k: any) => k.revoked ? "Revoked" :
             <button type="button" className="secondary" onClick={() => action.run(async () => {
               await api(`/api-keys/${k.id}/revoke`, { method: "POST" });
@@ -83,6 +88,8 @@ export default function Integrations() {
             })}>Send again</button> },
         ]} />
       </section>
+      <DeadLetters />
+      {using && <KeyUsage apiKey={using} onClose={() => setUsing(undefined)} />}
     </>
   );
 }
