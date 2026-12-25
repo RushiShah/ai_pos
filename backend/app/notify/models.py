@@ -28,6 +28,7 @@ class Preference(TenantMixin, Base):
 class Template(TenantMixin, Base):
     __tablename__ = "message_templates"
     key: Mapped[str]
+    language: Mapped[str]
     subject: Mapped[str]
     body: Mapped[str]
 

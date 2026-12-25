@@ -1,4 +1,5 @@
 "use client";
+import { MESSAGE_LANGUAGES } from "@/lib/languages";
 import { useState } from "react";
 import { useSession } from "@/components/ui/AppShell";
 import { Field, Select } from "@/components/ui/Field";
@@ -53,6 +54,7 @@ function SecurityRules() {
       const next: Record<string, unknown> = {
         "security.mfa_required": v.mfa === "yes",
         "security.idle_minutes": Number(v.idle),
+        "security.email_sign_in": v.link === "yes",
         "security.ip_allowlist": v.allow.split(",").map((s) => s.trim()).filter(Boolean),
       };
       for (const [key, wanted] of Object.entries(next)) {
@@ -67,6 +69,8 @@ function SecurityRules() {
         options={[["no", "No"], ["yes", "Yes, for everyone"]]} />
       <Field label="Sign out after idle minutes" name="idle" type="number" min={5} max={1440}
         defaultValue={value("security.idle_minutes")} required />
+      <Select label="Sign in by emailed link" name="link" defaultValue={value("security.email_sign_in") ? "yes" : "no"}
+        options={[["no", "No"], ["yes", "Yes"]]} />
       <Field label="Allowed networks" name="allow" defaultValue={value("security.ip_allowlist").join(", ")}
         hint="Comma separated, for example 203.0.113.0/24. Empty allows any." />
       {action.error && <Problem text={action.error} />}
@@ -95,6 +99,8 @@ function SalesRules() {
         "sales.orders_enabled": v.orders === "on",
         "sales.invoices_enabled": v.invoices === "on",
         "sales.quote_valid_days": Number(v.days),
+        "messages.language": v.language,
+        "invoice.footer": v.footer,
       };
       for (const [key, wanted] of Object.entries(next)) {
         if (JSON.stringify(wanted) !== JSON.stringify(value(key)))
@@ -114,6 +120,9 @@ function SalesRules() {
         defaultValue={value("sales.orders_enabled") ? "on" : "off"} />
       <Select label="Invoices" name="invoices" options={onOff}
         defaultValue={value("sales.invoices_enabled") ? "on" : "off"} />
+      <Field label="Text at the foot of invoices" name="footer" maxLength={500} defaultValue={value("invoice.footer")} />
+      <Select label="Language of messages to customers" name="language" defaultValue={value("messages.language")}
+        options={MESSAGE_LANGUAGES} />
       {action.error && <Problem text={action.error} />}
       {saved && <Notice text={t("common.saved")} />}
       <button disabled={action.busy}>Save sales rules</button>

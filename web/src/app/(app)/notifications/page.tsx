@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
+import { MESSAGE_LANGUAGES } from "@/lib/languages";
 import { useState } from "react";
 import { Tabs } from "@/components/Branch";
 import { useSession } from "@/components/ui/AppShell";
 import { DataTable } from "@/components/ui/DataTable";
-import { Field, TextArea } from "@/components/ui/Field";
+import { Field, Select, TextArea } from "@/components/ui/Field";
 import { Empty, Notice, Problem } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -52,7 +53,7 @@ function Choices() {
   const rows = useData<any[]>("/notifications/preferences");
   const action = useAction();
   const set = (kind: string, row: any, change: object) => action.run(async () => {
-    await api("/notifications/preferences", { method: "PUT", body: { [kind]: { app: row.app, email: row.email, ...change } } });
+    await api("/notifications/preferences", { method: "PUT", body: { [kind]: { app: row.app, email: row.email, push: row.push, ...change } } });
     await rows.reload();
   });
   return (
@@ -63,23 +64,28 @@ function Choices() {
           In the app</label>
         <label className="row"><input type="checkbox" checked={r.email} onChange={(e) => set(r.kind, r, { email: e.target.checked })} />
           By email</label>
+        <label className="row"><input type="checkbox" checked={r.push} onChange={(e) => set(r.kind, r, { push: e.target.checked })} />
+          Push (simulated)</label>
       </div></fieldset>)}
     </section>
   );
 }
 
 function Wording() {
-  const rows = useData<any[]>("/message-templates");
+  const [language, setLanguage] = useState("");
+  const rows = useData<any[]>(`/message-templates${language ? `?language=${language}` : ""}`);
   const action = useAction();
   const [saved, setSaved] = useState("");
   return (
     <section className="card stack">
       <p>Write each message in your customers' language. Words in braces are filled in when it is sent.</p>
+      <Select label="Language of the wording" value={language || rows.data?.[0]?.language || "en"}
+        options={MESSAGE_LANGUAGES} onChange={(e) => setLanguage(e.target.value)} />
       {saved && <Notice text={saved} />}
       {(rows.error || action.error) && <Problem text={(rows.error || action.error)!} />}
-      {rows.data?.map((m) => <form key={m.key} className="stack" onSubmit={action.submit(async (v) => {
+      {rows.data?.map((m) => <form key={`${m.language}-${m.key}`} className="stack" onSubmit={action.submit(async (v) => {
         setSaved("");
-        await api(`/message-templates/${m.key}`, { method: "PUT", body: { subject: v.subject, body: v.body } });
+        await api(`/message-templates/${m.key}?language=${m.language}`, { method: "PUT", body: { subject: v.subject, body: v.body } });
         setSaved(`Saved ${m.key}`);
       })}>
         <h2>{m.key.replace(".", ": ")}</h2>

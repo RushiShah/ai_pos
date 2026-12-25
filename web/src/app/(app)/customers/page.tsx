@@ -8,6 +8,7 @@ import { FormDialog } from "@/components/ui/FormDialog";
 import { Badge, Problem } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { MESSAGE_LANGUAGES } from "@/lib/languages";
 import { useAction, useData } from "@/lib/use";
 import { Duplicates, Profile } from "./Profile";
 
@@ -70,7 +71,7 @@ export default function Customers() {
         <FormDialog title={editing.id ? "Edit customer" : "Add customer"} onClose={() => setEditing(undefined)}
           onSubmit={async (v, form) => {
             const body = { name: v.name, tax_exempt: form.has("tax_exempt"),
-              reverse_charge: form.has("reverse_charge"), region: v.region.trim(),
+              reverse_charge: form.has("reverse_charge"), region: v.region.trim(), language: v.language,
               marketing_email: form.has("marketing_email"), marketing_sms: form.has("marketing_sms"),
               birthday: v.birthday || null, referred_by: v.referred_by || null,
               ...Object.fromEntries(FIELDS.map(([key]) => [key, v[key] || null])) };
@@ -93,6 +94,8 @@ export default function Customers() {
           </label>
           <Field label="State or region code" name="region" defaultValue={editing.region ?? ""} maxLength={20}
             hint="Only where tax depends on it, for example India" />
+          <Select label="Language for messages" name="language" defaultValue={editing.language ?? ""}
+            options={[["", "The business's language"], ...MESSAGE_LANGUAGES]} />
           <label className="check"><input type="checkbox" name="marketing_email" defaultChecked={editing.marketing_email} />
             Agrees to offers by email</label>
           <label className="check"><input type="checkbox" name="marketing_sms" defaultChecked={editing.marketing_sms} />

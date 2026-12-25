@@ -47,6 +47,7 @@ export default function Login() {
         )}
       </form>
       <Link href="/forgot-password">{t("auth.forgot")}</Link>
+      <Link href="/email-sign-in">Email me a sign-in link</Link>
       <Link href="/signup">{t("auth.newHere")}</Link>
     </>
   );

@@ -71,3 +71,8 @@ class EmailOnly(BaseModel):
 class NewPassword(BaseModel):
     token: Annotated[str, Field(max_length=200)]
     password: Password
+
+
+class EmailLink(BaseModel):
+    token: str = Field(max_length=200)
+    totp: str | None = Field(None, max_length=20)

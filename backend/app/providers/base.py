@@ -15,3 +15,7 @@ class EmailProvider(Protocol):
 
 class SmsProvider(Protocol):
     def send(self, to: str, body: str) -> SendResult: ...
+
+
+class PushProvider(Protocol):
+    def send(self, to: str, body: str) -> SendResult: ...

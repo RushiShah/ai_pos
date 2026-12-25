@@ -39,7 +39,7 @@ Outside services are simulated wherever no account or key exists. A batch is don
 | §9 | Cash drawer opening rules |
 | §21 | Device matrix and platform limits document |
 
-## Batch 4: government tax, messages and languages
+## Batch 4: government tax, messages and languages (built)
 
 | PRD | Gap |
 | --- | --- |

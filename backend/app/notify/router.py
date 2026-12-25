@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter
@@ -10,6 +11,7 @@ from app.core.errors import not_found
 from app.core.model import now
 from app.notify import service
 from app.notify.models import Message, Notification, Preference, Template
+from app.settings_ import service as settings
 
 router = APIRouter(tags=["notifications"])
 
@@ -17,6 +19,7 @@ router = APIRouter(tags=["notifications"])
 class Choice(BaseModel):
     app: bool = True
     email: bool = False
+    push: bool = False
 
 
 class TemplateIn(BaseModel):
@@ -58,7 +61,7 @@ def read(id: UUID, ctx: CurrentCtx, db: Db):
 def preferences(ctx: CurrentCtx, db: Db):
     row = db.scalar(select(Preference).where(Preference.user_id == ctx.user_id))
     chosen = row.choices if row else {}
-    return [{"kind": k, "label": label, **chosen.get(k, {"app": True, "email": False})}
+    return [{"kind": k, "label": label, **chosen.get(k, {"app": True, "email": False, "push": False})}
             for k, label in service.KINDS.items()]
 
 
@@ -72,25 +75,34 @@ def save_preferences(data: dict[str, Choice], ctx: CurrentCtx, db: Db):
     return {"ok": True}
 
 
+Language = Literal["en", "es", "fr", "hi", "ar"]
+
+
 @router.get("/message-templates")
-def templates(ctx: CurrentCtx, db: Db):
+def templates(ctx: CurrentCtx, db: Db, language: Language | None = None):
     access.require(db, ctx, "settings.view")
-    own = {t.key: t for t in db.scalars(select(Template))}
-    return [{"key": key, "subject": own[key].subject if key in own else subject,
-             "body": own[key].body if key in own else body, "changed": key in own,
-             "fields": sorted(service.fields(key))}
-            for key, (subject, body) in service.DEFAULTS.items()]
+    language = language or settings.get(db, "messages.language")
+    own = {t.key: t for t in db.scalars(select(Template).where(Template.language == language))}
+    out = []
+    for key in service.DEFAULTS:
+        subject, body = service.default_words(key, language)
+        row = own.get(key)
+        out.append({"key": key, "language": language, "subject": row.subject if row else subject,
+                    "body": row.body if row else body, "changed": row is not None,
+                    "fields": sorted(service.fields(key))})
+    return out
 
 
 @router.put("/message-templates/{key}")
-def save_template(key: str, data: TemplateIn, ctx: CurrentCtx, db: Db):
+def save_template(key: str, data: TemplateIn, ctx: CurrentCtx, db: Db, language: Language | None = None):
     access.require(db, ctx, "settings.edit")
     if key not in service.DEFAULTS:
         raise not_found()
     service.check_template(key, data.subject, data.body)
-    row = db.scalar(select(Template).where(Template.key == key))
+    language = language or settings.get(db, "messages.language")
+    row = db.scalar(select(Template).where(Template.key == key, Template.language == language))
     if row is None:
-        row = Template(tenant_id=ctx.tenant_id, key=key)
+        row = Template(tenant_id=ctx.tenant_id, key=key, language=language)
         db.add(row)
     row.subject, row.body = data.subject, data.body
     return {"ok": True}

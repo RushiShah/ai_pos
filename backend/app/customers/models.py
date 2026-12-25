@@ -21,6 +21,7 @@ class Customer(TenantMixin, Base):
     tax_exempt: Mapped[bool] = mapped_column(default=False)
     region: Mapped[str] = mapped_column(default="")
     reverse_charge: Mapped[bool] = mapped_column(default=False)
+    language: Mapped[str] = mapped_column(default="")
     birthday: Mapped[date | None]
     marketing_email: Mapped[bool] = mapped_column(default=False)
     marketing_sms: Mapped[bool] = mapped_column(default=False)

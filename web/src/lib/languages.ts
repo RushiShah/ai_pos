@@ -383,3 +383,7 @@ export const DICTIONARIES: Record<string, Record<string, string>> = {
     "Email or phone number": "البريد أو الهاتف",
   },
 };
+
+/** Languages a message to a customer can be written in. */
+export const MESSAGE_LANGUAGES: [string, string][] = [["en", "English"], ["es", "Español"], ["fr", "Français"],
+  ["hi", "हिन्दी"], ["ar", "العربية"]];

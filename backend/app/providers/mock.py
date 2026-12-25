@@ -19,3 +19,8 @@ class MockEmail:
 class MockSms:
     def send(self, to: str, body: str) -> SendResult:
         return _keep("sms", to, None, body)
+
+
+class MockPush:
+    def send(self, to: str, body: str) -> SendResult:
+        return _keep("push", to, None, body)

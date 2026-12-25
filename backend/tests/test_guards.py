@@ -11,7 +11,7 @@ PUBLIC = {
     "/pos/documents/{id}/deposit", "/pos/sales/{id}/receipt", "/pos/shifts", "/pos/shifts/close",
     "/pos/shifts/{id}", "/pos/cash",
     "/pos/returns", "/pos/returns/quote", "/pos/returns/search", "/pos/returns/sale/{ref}", "/pos/documents/{id}/refund",  # device token, checked in test_pos
-    "/auth/forgot-password", "/auth/reset-password", "/auth/sso/mock/start", "/auth/sso/mock/callback",
+    "/auth/forgot-password", "/auth/reset-password", "/auth/email-link", "/auth/email-link/use", "/auth/sso/mock/start", "/auth/sso/mock/callback",
 }
 # sign-in tables: read before the tenant is known, touched only by app.auth
 GLOBAL_WITH_TENANT_ID = {"identities", "sessions", "auth_tokens", "login_events"}

@@ -37,6 +37,17 @@ def login(data: schemas.Login, request: Request, response: Response) -> schemas.
     return _signed_in(response, service.login(data, client_ip(request), request.headers.get("user-agent")))
 
 
+@router.post("/email-link", status_code=202)
+def email_link(data: schemas.EmailOnly, request: Request):
+    recovery.send_sign_in_link(data.email, client_ip(request))
+
+
+@router.post("/email-link/use")
+def use_email_link(data: schemas.EmailLink, request: Request, response: Response) -> schemas.Me:
+    return _signed_in(response, recovery.use_sign_in_link(data.token, data.totp, client_ip(request),
+                                                          request.headers.get("user-agent")))
+
+
 @router.post("/logout", status_code=204)
 def logout(ctx: CurrentCtx, db: Db, response: Response):
     service.revoke_sessions(db, user_id=ctx.user_id, session_id=ctx.session_id)

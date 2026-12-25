@@ -10,7 +10,7 @@ from app.auth.models import AuthToken
 from app.core.errors import AppError
 from app.core.model import now
 
-LIFETIME = {"invite": timedelta(days=7), "reset": timedelta(hours=1)}
+LIFETIME = {"invite": timedelta(days=7), "reset": timedelta(hours=1), "signin": timedelta(minutes=15)}
 
 
 def issue(db: Session, user_id: UUID, tenant_id: UUID, kind: str) -> str:

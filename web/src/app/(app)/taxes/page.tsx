@@ -1,4 +1,5 @@
 "use client";
+import { Government } from "./Government";
 import { useState } from "react";
 import { useSession } from "@/components/ui/AppShell";
 import { DataTable } from "@/components/ui/DataTable";
@@ -114,6 +115,7 @@ export default function Taxes() {
       </section>
       {can("taxes.edit") && can("settings.edit") && <CountryPack done={() => void categories.reload()} />}
       {can("settings.edit") && can("settings.view") && <Rules />}
+      {can("taxes.view") && <Government />}
       {editing && (
         <FormDialog title={editing.id ? `New rate: ${editing.name}` : "Add tax category"}
           onClose={() => setEditing(undefined)} onSubmit={async (v) => {

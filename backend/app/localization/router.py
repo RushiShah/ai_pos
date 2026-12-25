@@ -17,6 +17,7 @@ router = APIRouter(tags=["localization"])
 
 registry.define("tax.number_label", str, "Tax ID", ["tenant"])
 registry.define("invoice.title", str, "Invoice", ["tenant"])
+registry.define("invoice.footer", str, "", ["tenant"])
 
 
 @router.get("/country-packs")

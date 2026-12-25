@@ -45,6 +45,7 @@ def _check_mfa_required(db: Session, ctx: Ctx, value: bool) -> None:
 
 
 registry.define("security.mfa_required", bool, False, ["tenant"], ADMIN, _check_mfa_required)
+registry.define("security.email_sign_in", bool, False, ["tenant"], ADMIN)
 registry.define("security.idle_minutes", int, service.IDLE_MINUTES, ["tenant"], ADMIN,
                 lambda db, ctx, v: _between(v, 5, 1440))
 registry.define("security.ip_allowlist", list[str], [], ["tenant"], ADMIN, _check_allowlist)

@@ -1,6 +1,6 @@
 from app.core.config import Settings
 from app.providers.base import EmailProvider, SmsProvider
-from app.providers.mock import MockEmail, MockSms
+from app.providers.mock import MockEmail, MockPush, MockSms
 
 
 def check(settings: Settings) -> None:
@@ -17,3 +17,7 @@ def email() -> EmailProvider:
 
 def sms() -> SmsProvider:
     return MockSms()
+
+
+def push():
+    return MockPush()

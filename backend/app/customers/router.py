@@ -27,7 +27,7 @@ from app.sales.models import Sale, SaleLine
 
 router = APIRouter(tags=["customers"])
 
-NOT_NULL = ("name", "tax_exempt", "region", "reverse_charge", "addresses", "marketing_email", "marketing_sms")
+NOT_NULL = ("name", "tax_exempt", "region", "language", "reverse_charge", "addresses", "marketing_email", "marketing_sms")
 
 
 class Address(BaseModel):
@@ -46,6 +46,7 @@ class CustomerIn(BaseModel):
     tax_exempt: bool = False
     region: str = Field("", max_length=20)
     reverse_charge: bool = False
+    language: Literal["", "en", "es", "fr", "hi", "ar"] = ""  # for messages to them
     birthday: date | None = None
     marketing_email: bool = False
     marketing_sms: bool = False
@@ -57,6 +58,7 @@ class CustomerPatch(CustomerIn):
     name: Name | None = None
     tax_exempt: bool | None = None
     region: str | None = Field(None, max_length=20)
+    language: Literal["", "en", "es", "fr", "hi", "ar"] | None = None
     reverse_charge: bool | None = None
     addresses: list[Address] | None = Field(None, max_length=10)
     marketing_email: bool | None = None
