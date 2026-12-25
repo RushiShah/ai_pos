@@ -15,6 +15,8 @@ from app.auth.schemas import Name
 from app.core.errors import AppError, not_found
 from app.core.model import now
 from app.core.types import Money, Quantity
+from app.finance import service as finance
+from app.finance.models import MoneyAccount
 from app.org.models import Warehouse
 from app.payments.service import lock, money
 from app.purchasing.models import (GoodsReceipt, PurchaseOrder, PurchaseReturn, Supplier, SupplierInvoice,
@@ -104,6 +106,7 @@ class PaymentOut(BaseModel):
     method: Literal["cash", "bank", "card", "cheque", "other"]
     reference: str = Field("", max_length=100)
     paid_on: date
+    account_id: UUID | None = None  # the cash or bank account it left
 
 
 class ReturnIn(BaseModel):
@@ -522,6 +525,9 @@ def approve_invoice(id: UUID, ctx: CurrentCtx, db: Db):
 def pay(data: PaymentOut, ctx: CurrentCtx, db: Db):
     _anywhere(db, ctx, "purchasing.approve")
     _supplier(db, data.supplier_id)
+    finance.check_open(db, data.paid_on)
+    if data.account_id and db.get(MoneyAccount, data.account_id) is None:
+        raise not_found()
     row = SupplierPayment(tenant_id=ctx.tenant_id, made_by=ctx.user_id, **data.model_dump())
     db.add(row)
     db.flush()

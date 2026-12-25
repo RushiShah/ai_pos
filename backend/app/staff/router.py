@@ -17,6 +17,7 @@ from app.core.errors import AppError, not_found
 from app.core.model import now
 from app.core.sheets import csv_response
 from app.core.types import Money, Rate
+from app.finance import service as finance
 from app.org.models import Branch, Register
 from app.org.router import serialise
 from app.payments import service as payments
@@ -204,6 +205,7 @@ def correct(data: CorrectionIn, ctx: CurrentCtx, db: Db):
     _exists(db, User, data.user_id)
     _exists(db, Branch, data.branch_id)
     access.require(db, ctx, "employees.edit", access.Scope("branch", data.branch_id))
+    finance.check_open(db, data.day)
     row = AttendanceCorrection(tenant_id=ctx.tenant_id, corrected_by=ctx.user_id, **data.model_dump())
     db.add(row)
     db.flush()

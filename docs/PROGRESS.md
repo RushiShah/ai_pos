@@ -10,7 +10,7 @@ Requirements: [requirements.md](../requirements.md). Each stage is built on a br
 | 4 Inventory and purchasing | 4A, 4B | merged |
 | 5 Customers, promotions, staff, finance, reports (PRD §12-15, §18) | 5A customers, loyalty, promotions | merged |
 | | 5B staff, attendance, commission | merged |
-| | 5C expenses, finance, reports, dashboards | |
+| | 5C expenses, finance, reports, dashboards | merged |
 | 6 Industry modules (PRD §16) | | |
 | 7 Omnichannel, notifications, API and webhooks (PRD §17, §23, §25) | | |
 | 8 AI (PRD §19, mock provider) | | |

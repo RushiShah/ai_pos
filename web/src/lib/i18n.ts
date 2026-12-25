@@ -28,6 +28,8 @@ const en = {
   "nav.shifts": "Shifts",
   "nav.promotions": "Promotions",
   "nav.staff": "Staff",
+  "nav.finance": "Finance",
+  "nav.reports": "Reports",
   "nav.purchasing": "Purchasing",
   "nav.prices": "Price lists",
   "nav.taxes": "Taxes",

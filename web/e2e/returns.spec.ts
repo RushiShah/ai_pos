@@ -94,8 +94,9 @@ test("return, exchange, and give a deposit back", async ({ page }) => {
   // the drawer: 500 float + 2000 sold - 1000 refunded + 500 difference + 300 - 300
   await page.getByRole("button", { name: "Shift", exact: true }).click();
   await dialog.getByLabel("Cash counted").fill("2000");
+  const closed = page.waitForResponse("**/pos/shifts/close"); // "all sent" can show before it is queued
   await dialog.getByRole("button", { name: "Close shift" }).click();
-  await expect(page.getByText("Online · all sent")).toBeVisible();
+  await closed;
 
   await signIn(page, owner);
   await expect(page.getByRole("heading", { level: 1, name: "Acme Traders" })).toBeVisible();

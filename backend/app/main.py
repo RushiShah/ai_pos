@@ -14,6 +14,7 @@ from app.catalog import router as catalog
 from app.core import errors, reference
 from app.core.config import settings
 from app.core.db import session_scope
+from app.finance import router as finance
 from app.modules import router as modules
 from app.org import router as org
 from app.promotions import router as promotions
@@ -22,6 +23,7 @@ from app.providers import registry
 from app.providers import router as dev
 from app.payments import router as payments
 from app.purchasing import router as purchasing
+from app.reports import router as reports
 from app.returns import router as returns
 from app.sales import documents
 from app.sales import router as sales
@@ -56,7 +58,7 @@ def create_app() -> FastAPI:
                 "timezones": sorted(available_timezones()), "sso_simulated": sso.enabled()}
 
     app.include_router(health, prefix=API)
-    for module in (auth, access, org, tenants, users, approvals, dev, settings_routes, modules, audit, tax, csvio, pricing, catalog, stock, customers, promotions, pos, sales, documents, payments, shifts, returns, stock_operations, purchasing, staff):
+    for module in (auth, access, org, tenants, users, approvals, dev, settings_routes, modules, audit, tax, csvio, pricing, catalog, stock, customers, promotions, pos, sales, documents, payments, shifts, returns, stock_operations, purchasing, staff, finance, reports):
         app.include_router(module.router, prefix=API)
     app.include_router(auth.account, prefix=API)
     return app

@@ -81,6 +81,7 @@ class SupplierPayment(TenantMixin, Base):
     reference: Mapped[str]
     paid_on: Mapped[date]
     made_by: Mapped[UUID]
+    account_id: Mapped[UUID | None]
 
 
 class PurchaseReturn(TenantMixin, Base):

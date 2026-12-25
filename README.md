@@ -95,6 +95,22 @@ reference, and each method's fee in percent. A sale can be split between methods
 - **Tips** are recorded on the till for a person. **Payroll** is a CSV of hours, base pay at the hourly rate,
   commission and tips. No statutory payroll is calculated.
 
+## Finance, reports and dashboard
+
+- **Expenses** with categories, tax and an attached receipt. A mistake is reversed, never edited.
+- **Cash and bank accounts**, transfers, and **settlement checks** (what was taken against what arrived).
+- **Books**: a journal built from sales, payments, returns, purchases and expenses, balanced, exported as CSV for your
+  accounting system; account names are set with `finance.accounts`. Closing a period stops backdated entries.
+- **Reports** with grouping, drill-down, comparison, saved views, CSV and Excel export, and print or save as PDF.
+  Profit and margin are estimates from recorded costs.
+- **Dashboard** on Home: headline figures against the period before, sales by day and best sellers.
+- **Scheduled reports** are sent by `python -m app.jobs` (simulated email). Run it once a day, for example with
+  Windows Task Scheduler or cron:
+
+```powershell
+cd backend; .venv\Scripts\python -m app.jobs
+```
+
 ## Inventory
 
 **Stock** shows on hand, reserved by orders, available and incoming for each warehouse, with reorder points and

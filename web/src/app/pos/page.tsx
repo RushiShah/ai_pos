@@ -151,8 +151,8 @@ export default function Till() {
   const stop = stopped || blocked(data.limits, waiting, lastContact);
   const moved = async (next: OpenShift | null) => {
     await store.put("shift", next);
+    await count(); // so "all sent" never shows while this is still queued
     setShift(next);
-    await count();
     void sync(true);
   };
   return (
