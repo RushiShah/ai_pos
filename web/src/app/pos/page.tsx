@@ -10,6 +10,7 @@ import * as store from "@/lib/pos/store";
 import { applyTheme } from "@/lib/theme";
 import { Enrol, type Device } from "./Enrol";
 import { Sell } from "./Sell";
+import { has, NoSale } from "./Devices";
 import { StaffPanel } from "./StaffPanel";
 import { OpenDrawer, ShiftPanel } from "./Shift";
 import { Unlock } from "./Unlock";
@@ -39,6 +40,9 @@ export default function Till() {
   const [shift, setShift] = useState<OpenShift | null>(null);
   const [managing, setManaging] = useState(false);
   const [clocking, setClocking] = useState(false);
+  const [opening, setOpening] = useState(false);
+  // not remembered: after a reload the till is locked and a member of staff chooses again
+  const [kiosk, setKiosk] = useState(false);
   const running = useRef(false);
   const again = useRef(false); // "Sync now" was pressed while a sync was under way
   const failures = useRef(0);
@@ -171,9 +175,13 @@ export default function Till() {
       <header className="row spread no-print">
         <div>
           <h1>{data.tenant.name}</h1>
-          <span>{data.branch.name} · {data.register.name}{cashier && ` · ${cashier.name}`}</span>
+          <span>{kiosk ? "Self-checkout" : <>{data.branch.name} · {data.register.name}{cashier && ` · ${cashier.name}`}</>}</span>
         </div>
         <div className="row">
+          {kiosk ? <>
+          <LanguagePicker />
+          <button type="button" className="secondary" onClick={() => { setKiosk(false); setCashier(undefined); }}>Staff</button>
+          </> : <>
           <span role="status" className={`badge ${online && !waiting ? "good" : "warn"}`}>{status}</span>
           <LanguagePicker />
           <button type="button" className="secondary" onClick={() => void sync(true)}>{tr("Sync now")}</button>
@@ -182,10 +190,18 @@ export default function Till() {
             onClick={() => setManaging(true)}>{tr("Open shift")}</button>}
           {cashier && <button type="button" className="secondary" onClick={() => setClocking(true)}>Clock and tips</button>}
           {cashier && <button type="button" className="secondary" onClick={() => setCashier(undefined)}>{tr("Lock")}</button>}
+          {cashier && has(data, "cash_drawer") && <button type="button" className="secondary"
+            onClick={() => setOpening(true)}>Open drawer</button>}
+          {cashier && has(data, "customer_display") && <button type="button" className="secondary"
+            onClick={() => window.open("/display", "customer-display")}>Customer screen</button>}
+          {cashier && (shift || !data.require_shift) && <button type="button" className="secondary"
+            onClick={() => { setManaging(false); setClocking(false); setKiosk(true); }}>Self-checkout</button>}
+          </>}
         </div>
       </header>
       {stop && <Problem text={stop} />}
-      {rejected.length > 0 && <Problem text={`The server refused: ${rejected.join("; ")}`} />}
+      {!kiosk && rejected.length > 0 && <Problem text={`The server refused: ${rejected.join("; ")}`} />}
+      {opening && cashier && <NoSale data={data} device={state.device} cashier={cashier} onClose={() => setOpening(false)} />}
       {clocking && cashier && <StaffPanel data={data} cashier={cashier} onClose={() => setClocking(false)}
         onQueued={async () => { await count(); void sync(true); }} />}
       {managing && cashier && shift && <ShiftPanel data={data} device={state.device} cashier={cashier} shift={shift}
@@ -194,7 +210,7 @@ export default function Till() {
       {cashier
         ? !shift && (data.require_shift || managing)
           ? <OpenDrawer data={data} cashier={cashier} onOpened={async (next) => { setManaging(false); await moved(next); }} />
-          : <Sell data={data} device={state.device} cashier={cashier} stopped={!!stop} online={online} shiftId={shift?.id}
+          : <Sell key={kiosk ? "kiosk" : "staff"} kiosk={kiosk} data={data} device={state.device} cashier={cashier} stopped={!!stop} online={online} shiftId={shift?.id}
               onSold={async () => { await count(); void sync(); }} sync={() => sync(true)} />
         : <Unlock data={data} onUnlock={setCashier} onForget={waiting ? undefined : async () => {
             await store.erase();

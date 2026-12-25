@@ -16,7 +16,7 @@ export type Customer = {
 };
 export type Method = { key: string; name: string; needs_reference: boolean };
 export type TillData = {
-  receipt_prefix?: string; tax_region?: string;
+  receipt_prefix?: string; tax_region?: string; hardware?: { id: string; kind: string; name: string }[];
   shift?: { id: string; opened_at: string; opening_float: string } | null;
   require_shift?: boolean;
   blind_count?: boolean;

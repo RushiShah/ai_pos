@@ -6,10 +6,11 @@ import type { TillData } from "@/lib/pos/catalog";
 import { deviceApi } from "@/lib/pos/device";
 import { useAction } from "@/lib/use";
 import type { Device } from "./Enrol";
+import { ReceiptDevices } from "./Devices";
 import { tr } from "@/lib/i18n";
 
-export function Receipt({ data, device, sale, cashier, sync, onNew }: {
-  data: TillData; device: Device; sale: any; cashier: string; sync: () => Promise<void>; onNew: () => void;
+export function Receipt({ data, device, sale, cashier, sync, onNew, staffId }: {
+  data: TillData; device: Device; sale: any; cashier: string; staffId: string; sync: () => Promise<void>; onNew: () => void;
 }) {
   const action = useAction();
   const [sent, setSent] = useState(false);
@@ -51,6 +52,7 @@ export function Receipt({ data, device, sale, cashier, sync, onNew }: {
         <button type="button" autoFocus onClick={onNew}>{tr("New sale")}</button>
         <button type="button" className="secondary" onClick={() => print()}>{tr("Print")}</button>
       </div>
+      <ReceiptDevices data={data} device={device} sale={sale} cashierId={staffId} sync={sync} />
       <form className="card no-print" onSubmit={action.submit(async (v) => {
         setSent(false);
         await sync(); // the server can only send a sale it has

@@ -10,6 +10,8 @@ import { Lines } from "@/components/ui/Lines";
 import { Loading, Notice, Problem } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { useAction, useData } from "@/lib/use";
+import { PortalLinks } from "@/components/PortalLinks";
+import { Consignment } from "./Consignment";
 import { productLabel } from "../products/ProductDialog";
 import { GoodsFields, goodsLines, options } from "./GoodsFields";
 import type { Shared } from "./page";
@@ -70,6 +72,8 @@ function Detail({ id, products, warehouses, onClose, onChange }:
         </>}
         {can("inventory.edit") && !!products.length &&
           <button type="button" className="secondary" onClick={() => setReturning(true)}>Return goods</button>}
+        {can("purchasing.view") && <Consignment supplierId={id} products={products} onChange={refresh} />}
+        {can("suppliers.edit") && <PortalLinks kind="supplier" subjectId={id} />}
         {action.error && <Problem text={action.error} />}
       </div>}
       {returning && (

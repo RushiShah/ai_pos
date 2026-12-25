@@ -6,6 +6,7 @@ from pydantic import Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.hardware import service as hardware
 from app.access import service as access
 from app.auth import service as auth
 from app.catalog import service as catalog
@@ -88,6 +89,8 @@ def build(db: Session, till: Till) -> dict:
                             "opening_float": payments.money(db, till.tenant_id, shift.opening_float)},
         "receipt_prefix": value("numbering.receipt_prefix"),
         "tax_region": value("tax.region"),
+        "hardware": [{"id": str(d.id), "kind": d.kind, "name": d.name}
+                     for d in hardware.devices(db, till.register_id)],
         "require_shift": value("pos.require_shift"),
         "blind_count": value("pos.blind_count"),
         "staff": staff,

@@ -12,6 +12,7 @@ function Pick({ path, label, name, none, ...props }:
       [r.id, r.phone ? `${r.name} · ${r.phone}` : r.name])]} />;
 }
 
-export const CustomerPick = () => <Pick path="/customers" label="Customer" name="customer_id" required />;
+export const CustomerPick = ({ label = "Customer" }: { label?: string }) =>
+  <Pick path="/customers" label={label} name="customer_id" required />;
 export const StaffPick = ({ label, name, none }: { label: string; name: string; none?: string }) =>
   <Pick path="/module-staff" label={label} name={name} none={none} required={!none} />;

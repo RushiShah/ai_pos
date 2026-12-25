@@ -8,11 +8,13 @@ import { releaseHolds } from "@/lib/pos/holds";
 import { applyPromotions } from "@/lib/pos/promotions";
 import { quotedPrice } from "@/lib/pos/quoted";
 import { readScale } from "@/lib/pos/scale";
+import { show } from "@/lib/pos/display";
 import * as store from "@/lib/pos/store";
 import type { Tender } from "@/lib/pos/tender";
 import { amount, atLeast, calculate, difference, overLimit, sum, type Options, forBuyer } from "@/lib/pos/totals";
 import { Approve, CancelBasket, Configure, Documents, RefundOrder } from "./dialogs";
 import { Balances, TakeMoney } from "./Money";
+import { has } from "./Devices";
 import { Pay } from "./Pay";
 import type { Device } from "./Enrol";
 import { Receipt } from "./Receipt";
@@ -32,11 +34,11 @@ type Held = Basket & { key: string; at: string };
 const EMPTY: Basket = { items: [], discount: "", name: "", phone: "", note: "", channel: "in_store", fields: {} };
 const CHANNELS: [string, string][] = [["in_store", "In store"], ["phone", "Phone order"], ["delivery", "Delivery"]];
 
-export function Sell({ data, device, cashier, stopped, online: connected, shiftId, onSold, sync }: {
+export function Sell({ data, device, cashier, stopped, online: connected, shiftId, onSold, sync, kiosk = false }: {
   data: TillData; device: Device; cashier: Staff; stopped: boolean; online: boolean;
-  onSold: () => Promise<void>; sync: () => Promise<void>; shiftId?: string;
+  onSold: () => Promise<void>; sync: () => Promise<void>; shiftId?: string; kiosk?: boolean;
 }) {
-  const [basket, setBasket] = useState<Basket>(EMPTY);
+  const [basket, setBasket] = useState<Basket>(kiosk ? { ...EMPTY, channel: "self_checkout" } : EMPTY);
   const [held, setHeld] = useState<Held[]>([]);
   const [text, setText] = useState("");
   const [category, setCategory] = useState("");
@@ -128,8 +130,12 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
   const approvedBy = approval?.of === seen ? approval.by : undefined;
   const deposit = basket.document?.deposit ?? "0";
   const methods = data.payment_methods ?? [{ key: "cash", name: "Cash", needs_reference: false }];
-  const usable = connected ? methods : methods.filter((m) => m.key === "cash"); // offline takes cash only
-  const ready = !!basket.items.length && !problem && !stopped &&
+  // nobody is there to take cash or give credit at a self-checkout
+  const usable = kiosk ? (connected ? methods.filter((m) => m.key !== "cash" && m.key !== "credit") : [])
+    : connected ? methods : methods.filter((m) => m.key === "cash"); // offline takes cash only
+  const staffOnly = kiosk ? basket.items.find((i) => products.get(i.product_id)!.tracking === "serial" ||
+    data.restrictions?.some((r) => r.product_id === i.product_id)) : undefined;
+  const ready = !!basket.items.length && !problem && !stopped && !staffOnly && (!kiosk || usable.length > 0) &&
     !basket.items.some((i) => {
       const rule = data.restrictions?.find((r) => r.product_id === i.product_id);
       return rule && (!i.checked || (rule.prescription_required && !i.reference?.trim()));
@@ -144,6 +150,14 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
     addEventListener("keydown", keys);
     return () => removeEventListener("keydown", keys);
   });
+
+  // the customer's screen follows the basket
+  const shown = has(data, "customer_display") && priced ? JSON.stringify({ business: data.tenant.name, currency,
+    total: priced.totals.payable, lines: priced.lines.map((l, n) =>
+      ({ text: `${l.quantity} × ${l.name}`, amount: priced!.totals.lines[n].gross })) }) : "";
+  useEffect(() => {
+    if (shown) show(JSON.parse(shown));
+  }, [shown]);
 
   const add = (product: Product, choices: string[] = [], count = 1) => {
     setReceipt(undefined);
@@ -174,7 +188,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
 
   const change = (key: string, patch: Partial<Item>) =>
     setBasket((b) => ({ ...b, items: b.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) }));
-  const reset = () => { setBasket(EMPTY); setEditing([]); setApproval(undefined); setDialog(undefined); };
+  const reset = () => { setBasket(kiosk ? { ...EMPTY, channel: "self_checkout" } : EMPTY); setEditing([]); setApproval(undefined); setDialog(undefined); };
   const saveHeld = async (next: Held[]) => {
     setHeld(next);
     await store.put("held", next);
@@ -206,6 +220,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
   });
 
   const complete = async (tender: Tender, balance: string) => {
+    if (kiosk && !atLeast("0", balance)) throw new Error("Please pay the whole amount, or ask a member of staff.");
     // leaving money owed needs someone who may approve it
     if (!atLeast("0", balance) && !cashier.can_discount && !approvedBy) return setAsking(true);
     const owing = Number(customer?.owed ?? 0) + Number(balance);
@@ -275,7 +290,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
   };
 
   if (receipt) {
-    return <Receipt data={data} device={device} sale={receipt} cashier={cashier.name} sync={sync}
+    return <Receipt data={data} device={device} sale={receipt} cashier={cashier.name} staffId={cashier.id} sync={sync}
       onNew={() => setReceipt(undefined)} />;
   }
 
@@ -326,7 +341,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
       <section className="card stack" aria-label={tr("Basket")}>
         <div className="row spread">
           <h2>Basket{basket.document && ` · ${basket.document.number}`}</h2>
-          <span className="row">
+          {!kiosk && <span className="row">
             <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={() => online(async () =>
               setDocuments(await deviceApi(device.token, "/pos/documents")))}>{tr("Quotes and orders")}</button>
             <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={() => online(async () =>
@@ -350,7 +365,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                   { ...payment, cashier_id: cashier.id });
                 return `${customer.name} now has ${currency} ${credit.balance} credit`;
               } })}>{tr("Top up credit")}</button>}
-          </span>
+          </span>}
         </div>
         {!basket.items.length && <Empty text="Scan or tap a product to start" />}
         {basket.items.map((item, index) => {
@@ -367,15 +382,15 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 {editing.includes(item.key) && <Field label={tr("Price")} aria-label={`Price of ${name}`} inputMode="decimal"
                   value={item.price ?? ""} placeholder={priced?.lines[index].unit_price}
                   onChange={(e) => change(item.key, { price: e.target.value || undefined })} />}
-                {products.get(item.product_id)!.tracking === "serial" && <Field label="Serial numbers"
+                {!kiosk && products.get(item.product_id)!.tracking === "serial" && <Field label="Serial numbers"
                   aria-label={`Serial numbers of ${name}`} value={item.serials ?? ""}
                   onChange={(e) => change(item.key, { serials: e.target.value })} />}
                 {data.scale && <button type="button" className="secondary" aria-label={`Read the scale for ${name}`}
                   onClick={() => change(item.key, { quantity: (0.1 + Math.random() * 1.9).toFixed(3) })}>
                   Scale (simulated)</button>}
-                <Field label={tr("Discount")} aria-label={`Discount on ${name}`} inputMode="decimal"
-                  value={item.discount} onChange={(e) => change(item.key, { discount: e.target.value })} />
-                {!editing.includes(item.key) && <button type="button" className="secondary"
+                {!kiosk && <Field label={tr("Discount")} aria-label={`Discount on ${name}`} inputMode="decimal"
+                  value={item.discount} onChange={(e) => change(item.key, { discount: e.target.value })} />}
+                {!kiosk && !editing.includes(item.key) && <button type="button" className="secondary"
                   aria-label={`Change price of ${name}`} onClick={() => setEditing([...editing, item.key])}>{tr("Price")}</button>}
                 <button type="button" className="secondary" aria-label={`Remove ${name}`}
                   onClick={() => {
@@ -385,7 +400,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                     else reset();
                   }}>{tr("Remove")}</button>
               </div>
-              {rules.has(item.product_id) && <div className="row end">
+              {!kiosk && rules.has(item.product_id) && <div className="row end">
                 <label className="row"><input type="checkbox" checked={!!item.checked}
                   onChange={(e) => change(item.key, { checked: e.target.checked })} />
                   {rules.get(item.product_id)!.min_age
@@ -399,15 +414,15 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
           );
         })}
         {basket.items.length > 0 && <>
-          <Field label="Discount on the whole sale" inputMode="decimal" value={basket.discount}
-            onChange={(e) => setBasket({ ...basket, discount: e.target.value })} />
+          {!kiosk && <Field label="Discount on the whole sale" inputMode="decimal" value={basket.discount}
+            onChange={(e) => setBasket({ ...basket, discount: e.target.value })} />}
           {data.promotions?.some((p) => p.code) && <Field label="Coupon code" maxLength={40} value={basket.coupon ?? ""}
             onChange={(e) => setBasket({ ...basket, coupon: e.target.value })} />}
-          {data.sale_fields?.map((field) => (
+          {!kiosk && data.sale_fields?.map((field) => (
             <Field key={field} label={field} maxLength={200} value={basket.fields[field] ?? ""}
               onChange={(e) => setBasket({ ...basket, fields: { ...basket.fields, [field]: e.target.value } })} />
           ))}
-          <details>
+          {!kiosk && <details>
             <summary>Customer and notes{customer && `: ${customer.name}`}</summary>
             <div className="stack">
               <Field label={tr("Customer name")} maxLength={200} value={basket.name}
@@ -433,9 +448,11 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
               <Field label={tr("Note")} maxLength={500} value={basket.note}
                 onChange={(e) => setBasket({ ...basket, note: e.target.value })} />
             </div>
-          </details>
+          </details>}
           {problem && <Problem text={problem} />}
-          {unchecked && <p role="status">Complete the check on {products.get(unchecked.item.product_id)!.name} before paying</p>}
+          {staffOnly && <p role="status">Please ask a member of staff about {products.get(staffOnly.product_id)!.name}</p>}
+          {kiosk && !usable.length && <p role="status">Card payment is not available. Please ask a member of staff.</p>}
+          {!kiosk && unchecked && <p role="status">Complete the check on {products.get(unchecked.item.product_id)!.name} before paying</p>}
           {priced && (
             <dl className="totals">
               {priced.offers.map((o, n) => <div key={n}><dt>{o.name}: {priced!.lines[o.line].name}</dt>
@@ -449,6 +466,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
           {needsApproval && <p role="status">{approvedBy ? "Approved by a manager" : "A manager must approve this"}</p>}
           <div className="row">
             <button type="button" disabled={!ready} onClick={pay}>{tr("Pay (F9)")}</button>
+            {kiosk ? <button type="button" className="secondary" onClick={() => cancel("Customer started again")}>Start again</button> : <>
             <button type="button" className="secondary" onClick={async () => {
               await saveHeld([...held, { ...basket, key: uuid7(), at: new Date().toISOString() }]);
               reset();
@@ -457,9 +475,10 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
             {data.orders_enabled && <button type="button" className="secondary" disabled={!ready || saving}
               onClick={() => saveDocument("order")}>{tr("Save as order")}</button>}
             <button type="button" className="secondary" onClick={() => setDialog("cancel")}>{tr("Cancel basket")}</button>
+            </>}
           </div>
         </>}
-        {held.map((h) => (
+        {!kiosk && held.map((h) => (
           <div key={h.key} className="row spread">
             <span>Held at {new Date(h.at).toLocaleTimeString()} · {h.items.length} item(s) {h.name}</span>
             <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={async () => {

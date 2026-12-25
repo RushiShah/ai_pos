@@ -20,7 +20,7 @@ Outside services are simulated wherever no account or key exists. A batch is don
 | §27.4, §24.2 | One customer's data: export it, erase it |
 | §25 | Import and export of customers and suppliers |
 
-## Batch 2: industry modules
+## Batch 2: industry modules (built)
 
 | PRD | Gap |
 | --- | --- |
@@ -29,7 +29,7 @@ Outside services are simulated wherever no account or key exists. A batch is don
 | §16.5 | Wholesale customer portal |
 | §10.3 | Consignment stock; specific-identification costing for serial items |
 
-## Batch 3: hardware layer (simulated devices)
+## Batch 3: hardware layer (simulated devices; built, see DEVICES.md)
 
 | PRD | Gap |
 | --- | --- |

@@ -483,6 +483,16 @@ def valuation(ctx: CurrentCtx, db: Db, warehouse_id: UUID | None = None):
         value += left * cost
         if method == "average":
             value = quantity * cost
+        if method == "specific" and product.tracking == "serial":
+            units = db.execute(select(StockMovement.batch_id).where(
+                StockMovement.product_id == product_id, StockMovement.warehouse_id.in_(mine),
+                StockMovement.batch_id.is_not(None)).group_by(StockMovement.batch_id)
+                .having(func.sum(StockMovement.quantity) > 0))
+            value = sum((service.receipt_cost(db, b) or cost for b, in units), Decimal(0))
+        elif method == "specific":
+            value = quantity * cost
+        if product.consignment_supplier_id:
+            value = Decimal(0)  # still the supplier's until it sells
         total += value
         rows.append({"product_id": product_id, "name": product.name, "sku": product.sku, "quantity": number(quantity),
                      "value": money(db, ctx.tenant_id, value),

@@ -34,7 +34,7 @@ class PromotionIn(BaseModel):
     category_ids: list[UUID] = Field([], max_length=100)
     customer_groups: list[str] = Field([], max_length=50)
     branch_ids: list[UUID] = Field([], max_length=200)
-    channels: list[Literal["in_store", "online", "delivery", "phone", "other"]] = []
+    channels: list[Literal["in_store", "self_checkout", "online", "delivery", "phone", "other"]] = []
     weekdays: list[Annotated[int, Field(ge=0, le=6)]] = []
     time_from: Clock | None = None
     time_to: Clock | None = None

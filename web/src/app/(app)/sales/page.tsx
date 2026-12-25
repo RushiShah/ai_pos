@@ -13,7 +13,7 @@ import { money } from "@/lib/money";
 import { useAction, useData } from "@/lib/use";
 
 const FLAGS: Record<string, string> = {
-  price_differs: "Price differs", tax_differs: "Tax differs", totals_differ: "Totals differ",
+  price_differs: "Price differs", tax_differs: "Tax differs", totals_differ: "Totals differ", self_checkout_rule: "Self-checkout rule",
   product_archived: "Product was archived", stock_negative: "Stock went below zero",
   cashier_not_permitted: "Cashier not permitted", discount_not_permitted: "Discount not permitted",
   device_revoked: "Till was switched off", clock_wrong: "Till clock was wrong", underpaid: "Underpaid",

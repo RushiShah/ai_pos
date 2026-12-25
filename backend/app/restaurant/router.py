@@ -21,6 +21,7 @@ from app.core.errors import AppError, not_found
 from app.core.ids import new_id
 from app.core.model import now
 from app.core.types import Quantity
+from app.hardware import service as hardware
 from app.modules import billing
 from app.modules.router import requires_module
 from app.org.models import Branch
@@ -412,10 +413,14 @@ def add_items(id: UUID, data: ItemsIn, ctx: CurrentCtx, db: Db):
 @router.post("/tickets/{id}/send")
 def send(id: UUID, ctx: CurrentCtx, db: Db):
     ticket = _get(db, ctx, id)
-    for item in _items(db, id):
-        if item.status == "new":
-            item.status, item.sent_at = "sent", now()
+    new = [item for item in _items(db, id) if item.status == "new"]
+    for item in new:
+        item.status, item.sent_at = "sent", now()
     db.flush()
+    if new:
+        table = ticket.table_id and db.get(DiningTable, ticket.table_id)
+        hardware.kitchen_tickets(db, ticket.branch_id,
+                                 f"Table {table.name}" if table else ticket.order_type.replace("_", " ").title(), new)
     return _ticket(db, ticket)
 
 

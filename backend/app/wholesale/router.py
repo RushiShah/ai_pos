@@ -125,6 +125,11 @@ def _show(db: Session, order: TradeOrder) -> dict:
 
 def _create(db: Session, ctx: Ctx, data: OrderIn) -> TradeOrder:
     common.branch(db, ctx, data.branch_id, "sales.create")
+    return place(db, ctx, data)
+
+
+def place(db: Session, ctx: Ctx, data: OrderIn) -> TradeOrder:
+    """Price and record an order. Permission is the caller's job."""
     buyer = common.customer(db, data.customer_id)
     if data.salesperson_id and db.get(User, data.salesperson_id) is None:
         raise not_found()
@@ -254,7 +259,11 @@ def cancel(id: UUID, ctx: CurrentCtx, db: Db):
 @router.get("/statements/{customer_id}")
 def statement(customer_id: UUID, ctx: CurrentCtx, db: Db):
     access.require(db, ctx, "customers.view")
-    buyer = common.customer(db, customer_id)
+    return statement_for(db, ctx, common.customer(db, customer_id))
+
+
+def statement_for(db: Session, ctx: Ctx, buyer: Customer) -> dict:
+    """What one customer owes, sale by sale."""
     tenant = db.get(Tenant, ctx.tenant_id)
     days = db.scalar(select(Terms.terms_days).where(Terms.customer_id == buyer.id)) or 0
 

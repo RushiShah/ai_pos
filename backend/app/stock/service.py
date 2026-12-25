@@ -11,7 +11,7 @@ from app.catalog.schemas import BUNDLES
 from app.core.errors import AppError, not_found
 from app.org.models import Warehouse
 from app.pharmacy.models import Recall
-from app.settings_ import registry
+from app.settings_ import registry, service as settings
 from app.stock.models import Batch, StockMovement
 
 registry.define("inventory.allow_negative", bool, False, ["tenant"])
@@ -22,8 +22,9 @@ DIRECTION = {"receive": 1, "return": 1, "damage": -1, "write_off": -1, "sell": -
 
 
 def _costing(db, ctx, value: str) -> None:
-    if value not in ("average", "fifo"):
-        raise AppError(422, "validation_error", "Stock is valued by average cost or first in, first out")
+    if value not in ("average", "fifo", "specific"):
+        raise AppError(422, "validation_error",
+                       "Stock is valued by average cost, first in first out, or serial by serial")
 
 
 registry.define("inventory.costing_method", str, "average", ["tenant"], check=_costing)
@@ -82,6 +83,12 @@ def _average_in(db: Session, product: Product, quantity: Decimal, unit_cost: Dec
         product.cost = ((product.cost * held + unit_cost * quantity) / (held + quantity)).quantize(Decimal("0.0001"))
 
 
+def receipt_cost(db: Session, batch_id: UUID) -> Decimal | None:
+    """What was paid for this batch or serial when it last arrived from a supplier."""
+    return db.scalar(select(StockMovement.unit_cost).where(
+        StockMovement.batch_id == batch_id, StockMovement.kind == "receive").order_by(StockMovement.id.desc()).limit(1))
+
+
 def record(db: Session, tenant_id: UUID, actor_id: UUID, product_id: UUID, warehouse_id: UUID, kind: str,
            quantity: Decimal, reason: str, source: tuple[str, UUID] | None = None,
            allow_negative: bool = False, unit_cost: Decimal | None = None, batch: str | None = None,
@@ -138,9 +145,14 @@ def record(db: Session, tenant_id: UUID, actor_id: UUID, product_id: UUID, wareh
     elif batch_id is None and signed < 0 and product.tracking == "batch" and pick:
         parts = [(found, -part) for found, part in _first_expiry(db, product_id, warehouse_id, -signed)]
 
+    # specific identification: a serial item leaves, or comes back, at what that very unit cost
+    own = {}
+    if unit_cost is None and product.tracking == "serial" and settings.get(db, "inventory.costing_method") == "specific":
+        own = {found: receipt_cost(db, found) for found, _ in parts if found}
     rows = [StockMovement(tenant_id=tenant_id, product_id=product_id, warehouse_id=warehouse_id, kind=kind,
                           quantity=part, reason=reason, actor_id=actor_id, batch_id=found,
-                          unit_cost=unit_cost if unit_cost is not None else product.cost,
+                          unit_cost=unit_cost if unit_cost is not None
+                          else own[found] if own.get(found) is not None else product.cost,
                           source_type=source[0] if source else None, source_id=source[1] if source else None)
             for found, part in parts]
     db.add_all(rows)

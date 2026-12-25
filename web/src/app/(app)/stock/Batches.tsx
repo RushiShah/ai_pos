@@ -57,7 +57,8 @@ export function Valuation() {
   return (
     <>
       {v && <p><strong>Stock is worth {money(v.total, tenant.currency)}</strong>
-        {" "}({v.method === "fifo" ? "first in, first out" : "weighted average cost"})</p>}
+        {" "}({v.method === "fifo" ? "first in, first out" : v.method === "specific" ? "actual cost of each serial number"
+          : "weighted average cost"})</p>}
       <DataTable caption="Valuation" error={value.error}
         rows={v?.rows.map((r: any) => ({ ...r, id: r.product_id }))} columns={[
           { key: "name", header: "Product" }, { key: "sku", header: "SKU" }, { key: "quantity", header: "Quantity" },

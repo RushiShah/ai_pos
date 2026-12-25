@@ -13,7 +13,7 @@ import { productLabel } from "../products/ProductDialog";
 const KINDS: [string, string][] = [["percent", "Percent off"], ["amount", "Amount off"], ["buy_get", "Buy some, get some"],
   ["bundle", "Set of products for one price"]];
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const CHANNELS: [string, string][] = [["in_store", "In store"], ["phone", "Phone order"], ["delivery", "Delivery"],
+const CHANNELS: [string, string][] = [["in_store", "In store"], ["self_checkout", "Self-checkout"], ["phone", "Phone order"], ["delivery", "Delivery"],
   ["online", "Online"]];
 const local = (iso?: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date(iso).getTimezoneOffset() * 60000)
   .toISOString().slice(0, 16) : "");

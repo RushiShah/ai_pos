@@ -50,12 +50,16 @@ def test_branch_manager_cannot_change_tenant_settings(signup, member, org):
     assert put(user, 2, "branch", o["b2"]).status_code == 403
 
 
-def test_a_module_that_is_not_built_cannot_be_turned_on(signup):
+def test_a_module_that_is_not_built_cannot_be_turned_on(signup, monkeypatch):
+    from app.modules import manifest
+
+    monkeypatch.setitem(manifest.MODULES, "planned_mod", manifest.ModuleManifest(
+        key="planned_mod", name="Planned", description="Not built yet"))
     owner = signup()
     listed = {m["key"]: m for m in owner.get(f"{API}/modules").json()}
     assert set(listed) >= {"retail", "restaurant", "hospitality", "salon", "pharmacy", "wholesale", "repair", "gym"}
-    assert listed["restaurant"]["available"] and not listed["hospitality"]["available"]
-    r = owner.post(f"{API}/modules/hospitality/activate")
+    assert listed["restaurant"]["available"] and not listed["planned_mod"]["available"]
+    r = owner.post(f"{API}/modules/planned_mod/activate")
     assert r.status_code == 409 and r.json()["error"]["code"] == "not_available"
 
 

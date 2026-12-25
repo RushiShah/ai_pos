@@ -19,7 +19,7 @@ from app.tax.engine import calculate
 from app.tenants.models import Tenant
 
 
-BILLING_MODULES = {"restaurant", "salon", "repair", "gym", "wholesale"}
+BILLING_MODULES = {"restaurant", "salon", "repair", "gym", "wholesale", "hospitality"}
 
 
 def service_product(db: Session, tenant_id: UUID, name: str, sku: str) -> Product:

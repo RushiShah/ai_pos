@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { useBranch } from "@/components/Branch";
+import { PortalLinks } from "@/components/PortalLinks";
 import { useSession } from "@/components/ui/AppShell";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select, TextArea } from "@/components/ui/Field";
@@ -9,7 +11,8 @@ import { uuid7 } from "@/lib/pos/device";
 import { useAction, useData } from "@/lib/use";
 
 export function Profile({ id, onClose, onChange }: { id: string; onClose: () => void; onChange: () => Promise<unknown> }) {
-  const { can } = useSession();
+  const { can, modules } = useSession();
+  const { branchId, picker } = useBranch();
   const customer = useData(`/customers/${id}`);
   const action = useAction();
   const [redeemId, setRedeemId] = useState(uuid7); // the same id if it has to be sent again
@@ -51,6 +54,10 @@ export function Profile({ id, onClose, onChange }: { id: string; onClose: () => 
           <Field label="Rating out of 5 (optional)" name="rating" type="number" min={1} max={5} />
           <button className="secondary" disabled={action.busy}>Add note</button>
         </form>}
+        {can("customers.edit") && modules.has("wholesale") && <>
+          {picker}
+          {branchId && <PortalLinks kind="customer" subjectId={id} branchId={branchId} />}
+        </>}
         {(can("customers.export") || can("tenant.administer")) && <>
           <h3>Their data</h3>
           {can("customers.export") && <a href={`/api/v1/customers/${id}/data`} download="customer-data.json">

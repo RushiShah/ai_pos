@@ -41,6 +41,8 @@ const en = {
   "nav.appointments": "Appointments",
   "nav.memberships": "Memberships",
   "nav.repairs": "Repairs",
+  "nav.hotel": "Rooms",
+  "nav.hardware": "Devices",
   "nav.wholesale": "Wholesale",
   "nav.pharmacy": "Pharmacy",
   "nav.labels": "Shelf labels",

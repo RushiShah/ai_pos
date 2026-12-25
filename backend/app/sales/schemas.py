@@ -89,7 +89,7 @@ class SaleIn(BaseModel):
     fields: dict[Name, Annotated[str, Field(max_length=200)]] = Field({}, max_length=10)
     document_id: UUID | None = None  # the quote or order this came from
     order_type: str = Field("", max_length=50)
-    channel: Literal["in_store", "online", "delivery", "phone", "other"] = "in_store"
+    channel: Literal["in_store", "self_checkout", "online", "delivery", "phone", "other"] = "in_store"
     shift_id: UUID | None = None
     salesperson_id: UUID | None = None  # who earns the commission; the cashier when unnamed
     promotions: list[AppliedPromotion] = Field([], max_length=2000)

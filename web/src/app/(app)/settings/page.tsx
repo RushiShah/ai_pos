@@ -265,7 +265,8 @@ function StockRules() {
     })}>
       <h2>Stock</h2>
       <Select label="Value stock by" name="costing" defaultValue={value("inventory.costing_method")}
-        options={[["average", "Weighted average cost"], ["fifo", "First in, first out"]]} />
+        options={[["average", "Weighted average cost"], ["fifo", "First in, first out"],
+          ["specific", "Actual cost of each serial number"]]} />
       <label className="check"><input type="checkbox" name="negative" defaultChecked={value("inventory.allow_negative")} />
         Allow stock to go below zero when recording movements</label>
       {action.error && <Problem text={action.error} />}

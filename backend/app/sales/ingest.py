@@ -153,6 +153,11 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
                                  home=settings.get(db, "tax.region", branch_id=branch_id), region=customer.region)
         if not _same_taxes(line.components, expected):
             flags.add("tax_differs")
+    # a customer serving themselves cannot take cash, give a discount or change a price
+    if data.channel == "self_checkout" and (
+            any(p.method == "cash" for p in data.payments) or (not data.payments and data.tendered > 0)
+            or _discount_percent(data, offered) > 0 or any(line.override for line in data.lines)):
+        flags.add("self_checkout_rule")
     return flags
 
 

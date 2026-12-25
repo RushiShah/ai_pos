@@ -53,6 +53,7 @@ class Product(TenantMixin, Base):
     tracking: Mapped[str] = mapped_column(default="none")  # batch or serial
     track_stock: Mapped[bool]
     unavailable_branch_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), default=list)
+    consignment_supplier_id: Mapped[UUID | None]
     image_type: Mapped[str | None]
     image_bytes: Mapped[int] = mapped_column(default=0)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
