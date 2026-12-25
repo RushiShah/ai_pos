@@ -76,6 +76,51 @@ function SecurityRules() {
   );
 }
 
+function SalesRules() {
+  const settings = useData("/settings");
+  const action = useAction();
+  const [saved, setSaved] = useState(false);
+  if (settings.error) return <Problem text={settings.error} />;
+  if (!settings.data) return <Loading />;
+  const value = (key: string) =>
+    settings.data.values.find((v: any) => v.key === key && v.scope_type === "tenant")?.value
+    ?? settings.data.definitions.find((d: any) => d.key === key)?.default;
+  const onOff: [string, string][] = [["off", "Off"], ["on", "On"]];
+  return (
+    <form className="card" onSubmit={action.submit(async (v) => {
+      setSaved(false);
+      const next: Record<string, unknown> = {
+        "pos.discount_limit_percent": Number(v.limit),
+        "pos.sale_fields": v.fields.split(",").map((s) => s.trim()).filter(Boolean),
+        "sales.orders_enabled": v.orders === "on",
+        "sales.invoices_enabled": v.invoices === "on",
+        "sales.quote_valid_days": Number(v.days),
+      };
+      for (const [key, wanted] of Object.entries(next)) {
+        if (JSON.stringify(wanted) !== JSON.stringify(value(key)))
+          await api(`/settings/${key}`, { method: "PUT", body: { value: wanted } });
+      }
+      await settings.reload();
+      setSaved(true);
+    })}>
+      <h2>Sales</h2>
+      <Field label="Discount a cashier may give without approval (%)" name="limit" type="number" min={0} max={100}
+        defaultValue={value("pos.discount_limit_percent")} required />
+      <Field label="Extra sale fields" name="fields" hint="Comma separated, for example Table, Vehicle number"
+        defaultValue={value("pos.sale_fields").join(", ")} />
+      <Field label="Keep quoted prices for (days)" name="days" type="number" min={1} max={365}
+        defaultValue={value("sales.quote_valid_days")} required />
+      <Select label="Sales orders" name="orders" options={onOff}
+        defaultValue={value("sales.orders_enabled") ? "on" : "off"} />
+      <Select label="Invoices" name="invoices" options={onOff}
+        defaultValue={value("sales.invoices_enabled") ? "on" : "off"} />
+      {action.error && <Problem text={action.error} />}
+      {saved && <Notice text={t("common.saved")} />}
+      <button disabled={action.busy}>Save sales rules</button>
+    </form>
+  );
+}
+
 export default function Settings() {
   const { can } = useSession();
   return (
@@ -83,6 +128,7 @@ export default function Settings() {
       <h1>{t("nav.settings")}</h1>
       <div className="cards">
         <Appearance />
+        {can("settings.edit") && <SalesRules />}
         {can("security.administer") && <SecurityRules />}
         {(can("tenant.export") || can("tenant.administer")) && <BusinessData />}
       </div>

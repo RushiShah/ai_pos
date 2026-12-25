@@ -19,7 +19,8 @@ export function Receipt({ data, device, sale, cashier, sync, onNew }: {
       <section className="card receipt" aria-label="Receipt">
         <h2>{branding.receipt_header || data.tenant.name}</h2>
         <p>{data.branch.name}{Object.values(data.branch.address ?? {}).length > 0 && <><br />{Object.values(data.branch.address).join(", ")}</>}<br />
-          Receipt {sale.number}<br />{new Date(sale.sold_at).toLocaleString(data.tenant.locale)}<br />Served by {cashier}</p>
+          Receipt {sale.number}<br />{new Date(sale.sold_at).toLocaleString(data.tenant.locale)}<br />Served by {cashier}{sale.customer?.name && <><br />Customer: {sale.customer.name}</>}
+          {Object.entries(sale.fields ?? {}).map(([k, v]) => <span key={k}><br />{k}: {String(v)}</span>)}</p>
         <table>
           <tbody>
             {sale.lines.map((line: any, i: number) => (

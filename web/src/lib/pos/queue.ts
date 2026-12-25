@@ -1,7 +1,8 @@
 /** Sales waiting to reach the server, the offline limits and the unlock PIN. */
 import type { Verifier } from "./catalog";
 
-export type QueuedSale = { id: string; body: any; error?: string };
+/** A finished sale, or with kind "cancel" a basket that was thrown away. */
+export type QueuedSale = { id: string; body: any; kind?: "cancel"; error?: string };
 export type SaleQueue = {
   all(): Promise<QueuedSale[]>;
   remove(id: string): Promise<unknown>;
@@ -9,11 +10,12 @@ export type SaleQueue = {
 };
 
 /** Send oldest first (ids are time ordered). False means "try again later"; nothing is ever thrown away. */
-export async function syncQueue(queue: SaleQueue, send: (body: any) => Promise<unknown>): Promise<boolean> {
+export async function syncQueue(queue: SaleQueue,
+  send: (body: any, kind?: QueuedSale["kind"]) => Promise<unknown>): Promise<boolean> {
   const sales = (await queue.all()).sort((a, b) => a.id.localeCompare(b.id));
   for (const sale of sales) {
     try {
-      await send(sale.body);
+      await send(sale.body, sale.kind);
     } catch (e: any) {
       const status: number | undefined = e?.status;
       if (status === 409) {

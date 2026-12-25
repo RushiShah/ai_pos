@@ -1,20 +1,25 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select } from "@/components/ui/Field";
-import { Empty, Problem } from "@/components/ui/States";
-import { componentsFor, priceFor, type Product, type Staff, type TillData } from "@/lib/pos/catalog";
-import { uuid7 } from "@/lib/pos/device";
+import { Empty, Notice, Problem } from "@/components/ui/States";
+import { componentsFor, priceFor, type Customer, type Product, type Staff, type TillData } from "@/lib/pos/catalog";
+import { deviceApi, uuid7 } from "@/lib/pos/device";
 import * as store from "@/lib/pos/store";
-import { amount, atLeast, calculate, difference, type Options } from "@/lib/pos/totals";
+import { amount, atLeast, calculate, difference, overLimit, type Options } from "@/lib/pos/totals";
+import { Approve, CancelBasket, Configure, Documents, Pay } from "./dialogs";
 import type { Device } from "./Enrol";
 import { Receipt } from "./Receipt";
 
-type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[] };
-type Basket = { items: Item[]; discount: string; name: string; phone: string; note: string; channel: string };
+/** `price` is set only when the cashier changed it. */
+type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string };
+type Loaded = { id: string; number: string; valid_until: string; lines: any[] };
+type Basket = {
+  items: Item[]; discount: string; customerId?: string; name: string; phone: string; note: string; channel: string;
+  fields: Record<string, string>; document?: Loaded;
+};
 type Held = Basket & { key: string; at: string };
 
-const EMPTY: Basket = { items: [], discount: "", name: "", phone: "", note: "", channel: "in_store" };
+const EMPTY: Basket = { items: [], discount: "", name: "", phone: "", note: "", channel: "in_store", fields: {} };
 const CHANNELS: [string, string][] = [["in_store", "In store"], ["phone", "Phone order"], ["delivery", "Delivery"]];
 
 export function Sell({ data, device, cashier, stopped, onSold, sync }: {
@@ -26,36 +31,48 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
   const [text, setText] = useState("");
   const [category, setCategory] = useState("");
   const [configure, setConfigure] = useState<Product>();
-  const [paying, setPaying] = useState(false);
+  const [dialog, setDialog] = useState<"pay" | "approve" | "cancel">();
+  const [documents, setDocuments] = useState<any[]>();
+  const [approval, setApproval] = useState<{ by: string; of: string }>();
+  const [editing, setEditing] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<any>();
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const products = useMemo(() => new Map(data.products.map((p) => [p.id, p])), [data]);
   const places = data.tenant.minor_units;
   const currency = data.tenant.currency;
+  const customer: Customer | undefined = (data.customers ?? []).find((c) => c.id === basket.customerId);
 
   useEffect(() => {
     void store.get<Held[]>("held").then((h) => setHeld(h ?? []));
     search.current?.focus();
   }, []);
-  useEffect(() => {
-    const keys = (e: KeyboardEvent) => {
-      if (e.key === "F2") { e.preventDefault(); search.current?.focus(); }
-      if (e.key === "F9") { e.preventDefault(); if (basket.items.length && !stopped) setPaying(true); }
-    };
-    addEventListener("keydown", keys);
-    return () => removeEventListener("keydown", keys);
-  }, [basket.items.length, stopped]);
+
+  const quotedPrice = (product: Product, quantity: string, at: Date) => {
+    const document = basket.document;
+    if (!document || at > new Date(document.valid_until)) return undefined;
+    // no more of the product across the whole basket than was quoted
+    const bought = basket.items.filter((i) => i.product_id === product.id)
+      .reduce((total, i) => total + Number(amount(i.quantity, 3) ?? 0), 0);
+    return document.lines.find((l) => l.product_id === product.id &&
+      atLeast(l.quantity, Math.max(bought, Number(quantity)).toFixed(3)))?.unit_price as string | undefined;
+  };
+  const listed = (product: Product, quantity: string, at = new Date()) =>
+    quotedPrice(product, quantity, at) ?? priceFor(data, product, quantity, at, customer?.price_group);
 
   /** Price, tax and totals as of now; the same call builds what is sold. */
   const price = (at: Date) => {
     const lines = basket.items.map((item) => {
       const product = products.get(item.product_id)!;
       const quantity = amount(item.quantity, 3) ?? "0";
+      const changed = item.price === undefined ? null : amount(item.price, places);
       return {
         product_id: product.id, name: product.name, sku: product.sku, quantity,
-        unit_price: priceFor(data, product, quantity, at), discount: amount(item.discount || "0", places) ?? "0",
-        components: componentsFor(data, product.tax_category_id, at), choices: item.choices,
+        unit_price: changed ?? listed(product, quantity, at), override: changed !== null,
+        discount: amount(item.discount || "0", places) ?? "0",
+        components: customer?.tax_exempt ? [] : componentsFor(data, product.tax_category_id, at), choices: item.choices,
       };
     });
     const options: Options = { ...data.tax_options, minor_units: places };
@@ -68,18 +85,38 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
     priced = price(new Date());
     if (priced.lines.some((l) => atLeast("0", l.quantity))) {
       problem = "Every line needs a quantity above zero, with at most 3 decimals.";
-    } else if ([basket.discount, ...basket.items.map((i) => i.discount)].some((d) => d && amount(d, places) === null)) {
-      problem = `A discount is a number with at most ${places} decimals.`;
+    } else if ([basket.discount, ...basket.items.flatMap((i) => [i.discount, i.price ?? ""])]
+      .some((d) => d && amount(d, places) === null)) {
+      problem = `Prices and discounts are numbers with at most ${places} decimals.`;
     }
   } catch (e: any) {
     problem = e.message;
   }
 
+  // an approval covers exactly what the manager saw
+  const seen = JSON.stringify([basket.items, basket.discount]);
+  const needsApproval = !cashier.can_discount && !!priced && (priced.lines.some((l) => l.override) ||
+    overLimit(priced.lines, priced.orderDiscount, data.discount_limit_percent ?? 0));
+  const approvedBy = approval?.of === seen ? approval.by : undefined;
+  const ready = !!basket.items.length && !problem && !stopped;
+  const pay = () => setDialog(needsApproval && !approvedBy ? "approve" : "pay");
+
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "F2") { e.preventDefault(); search.current?.focus(); }
+      if (e.key === "F9") { e.preventDefault(); if (ready) pay(); }
+    };
+    addEventListener("keydown", keys);
+    return () => removeEventListener("keydown", keys);
+  });
+
   const add = (product: Product, choices: string[] = []) => {
     setReceipt(undefined);
+    setNotice("");
     if (product.components.some((c) => c.group) && !choices.length) return setConfigure(product);
     setBasket((b) => {
-      const same = b.items.find((i) => i.product_id === product.id && i.choices.join() === choices.join() && !i.discount);
+      const same = b.items.find((i) => i.product_id === product.id && i.choices.join() === choices.join() &&
+        !i.discount && i.price === undefined);
       if (same) {
         const quantity = String(Math.round((Number(same.quantity || 0) + 1) * 1000) / 1000);
         return { ...b, items: b.items.map((i) => (i === same ? { ...i, quantity } : i)) };
@@ -94,41 +131,104 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
   const wanted = text.trim().toLowerCase();
   const found = sellable.filter((p) => (!category || p.category_id === category) && (!wanted ||
     p.name.toLowerCase().includes(wanted) || p.sku?.toLowerCase().includes(wanted) || p.barcodes.includes(text.trim())));
+  const quick = sellable.filter((p) => p.quick_key);
+  const who = `${basket.name} ${basket.phone}`.trim().toLowerCase();
+  const matches = !basket.customerId && who.length > 1 ? (data.customers ?? []).filter((c) =>
+    (!basket.name || c.name.toLowerCase().includes(basket.name.trim().toLowerCase())) &&
+    (!basket.phone || (c.phone ?? "").includes(basket.phone.trim()))).slice(0, 5) : [];
 
   const change = (key: string, patch: Partial<Item>) =>
     setBasket((b) => ({ ...b, items: b.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) }));
+  const reset = () => { setBasket(EMPTY); setEditing([]); setApproval(undefined); setDialog(undefined); };
   const saveHeld = async (next: Held[]) => {
     setHeld(next);
     await store.put("held", next);
   };
+  const buyer = () => (basket.name.trim() || basket.customerId
+    ? { id: basket.customerId ?? uuid7(), name: basket.name.trim(), phone: basket.phone.trim() } : null);
 
   const complete = async (tendered: string) => {
     const at = new Date();
     const sold = price(at);
+    const fields = Object.fromEntries(Object.entries(basket.fields).filter(([, v]) => v.trim()));
+    const who = buyer();
     const sale = await store.saveSale((count) => {
       const id = uuid7();
       return {
         id,
         body: {
           id, number: `${data.branch.code}-${data.register.code}-${data.device.number}-${String(count).padStart(5, "0")}`,
-          cashier_id: cashier.id, sold_at: at.toISOString(), currency, lines: sold.lines, options: sold.options,
-          order_discount: sold.orderDiscount,
+          cashier_id: cashier.id, approved_by: needsApproval ? approvedBy : null, sold_at: at.toISOString(), currency,
+          lines: sold.lines, options: sold.options, order_discount: sold.orderDiscount,
           totals: { net: sold.totals.net, taxes: sold.totals.taxes, total: sold.totals.total, payable: sold.totals.payable },
-          tendered, note: basket.note, channel: basket.channel,
-          customer: basket.name || basket.phone ? { name: basket.name, phone: basket.phone } : null,
+          tendered, note: basket.note, channel: basket.channel, customer: who, fields,
+          document_id: basket.document?.lines.some((l) => sold.lines.some((s) => s.product_id === l.product_id))
+            ? basket.document.id : null,
         },
       };
     });
     setReceipt({ ...sale.body, change: difference(tendered, sold.totals.payable, places), lineTotals: sold.totals.lines });
-    setPaying(false);
-    setBasket(EMPTY);
+    reset();
     await onSold();
+  };
+
+  const cancel = async (reason: string) => {
+    const id = uuid7();
+    await store.enqueue({ id, kind: "cancel", body: {
+      id, cashier_id: cashier.id, cancelled_at: new Date().toISOString(), reason,
+      total: priced?.totals.payable ?? "0",
+      lines: basket.items.map((i) => ({ name: products.get(i.product_id)!.name,
+        quantity: amount(i.quantity, 3) && !atLeast("0", i.quantity) ? i.quantity : "1" })),
+    } });
+    reset();
+    await onSold();
+  };
+
+  /** Quotes and orders live on the server, so these need a connection. */
+  const online = async (work: () => Promise<void>) => {
+    setError("");
+    setNotice("");
+    try {
+      await work();
+    } catch (e: any) {
+      setError(e.status ? e.message : "Quotes and orders need a connection to the server.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveDocument = (kind: "quote" | "order") => online(async () => {
+    setSaving(true); // one press, one quote
+    const saved = await deviceApi(device.token, "/pos/documents", {
+      kind, cashier_id: cashier.id, approved_by: approvedBy ?? null, customer: buyer(), note: basket.note,
+      total: priced!.totals.payable,
+      lines: priced!.lines.map((l) => ({ product_id: l.product_id, name: l.name, quantity: l.quantity,
+        unit_price: l.unit_price, choices: l.choices })),
+    });
+    reset();
+    setNotice(`Saved ${saved.number}`);
+    await sync();
+  });
+  const load = (d: any) => {
+    setDocuments(undefined);
+    setBasket({
+      ...EMPTY, customerId: d.customer?.id, name: d.customer?.name ?? "", phone: d.customer?.phone ?? "", note: d.note,
+      document: { id: d.id, number: d.number, valid_until: d.valid_until, lines: d.lines },
+      items: d.lines.filter((l: any) => products.has(l.product_id)).map((l: any) => ({
+        key: uuid7(), product_id: l.product_id, quantity: l.quantity, discount: "", choices: l.choices ?? [] })),
+    });
   };
 
   if (receipt) {
     return <Receipt data={data} device={device} sale={receipt} cashier={cashier.name} sync={sync}
       onNew={() => setReceipt(undefined)} />;
   }
+
+  const tile = (p: Product) => (
+    <button key={p.id} type="button" className="secondary tile" onClick={() => add(p)}>
+      <span>{p.name}</span>
+      <strong>{Number(listed(p, "1")).toFixed(places)}</strong>
+    </button>
+  );
 
   return (
     <div className="sell">
@@ -147,6 +247,10 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
           </div>
         </form>
         {error && <Problem text={error} />}
+        {notice && <Notice text={notice} />}
+        {!wanted && !category && quick.length > 0 && <div className="tiles" role="group" aria-label="Quick keys">
+          {quick.map(tile)}
+        </div>}
         {data.categories.length > 0 && (
           <div className="row" role="group" aria-label="Categories">
             {[{ id: "", name: "All" }, ...data.categories].map((c) => (
@@ -156,19 +260,16 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
           </div>
         )}
         {found.length ? (
-          <div className="tiles">
-            {found.slice(0, 60).map((p) => (
-              <button key={p.id} type="button" className="secondary tile" onClick={() => add(p)}>
-                <span>{p.name}</span>
-                <strong>{Number(priceFor(data, p, "1", new Date())).toFixed(places)}</strong>
-              </button>
-            ))}
-          </div>
+          <div className="tiles" role="group" aria-label="All products">{found.slice(0, 60).map(tile)}</div>
         ) : <Empty text="No products" />}
       </section>
 
       <section className="card stack" aria-label="Basket">
-        <h2>Basket</h2>
+        <div className="row spread">
+          <h2>Basket{basket.document && ` · ${basket.document.number}`}</h2>
+          <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={() => online(async () =>
+            setDocuments(await deviceApi(device.token, "/pos/documents")))}>Quotes and orders</button>
+        </div>
         {!basket.items.length && <Empty text="Scan or tap a product to start" />}
         {basket.items.map((item, index) => {
           const name = products.get(item.product_id)!.name;
@@ -181,25 +282,49 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
               <div className="row end">
                 <Field label="Quantity" aria-label={`Quantity of ${name}`} inputMode="decimal" value={item.quantity}
                   onChange={(e) => change(item.key, { quantity: e.target.value })} />
-                {cashier.can_discount && <Field label="Discount" aria-label={`Discount on ${name}`} inputMode="decimal"
-                  value={item.discount} onChange={(e) => change(item.key, { discount: e.target.value })} />}
+                {editing.includes(item.key) && <Field label="Price" aria-label={`Price of ${name}`} inputMode="decimal"
+                  value={item.price ?? ""} placeholder={priced?.lines[index].unit_price}
+                  onChange={(e) => change(item.key, { price: e.target.value || undefined })} />}
+                <Field label="Discount" aria-label={`Discount on ${name}`} inputMode="decimal"
+                  value={item.discount} onChange={(e) => change(item.key, { discount: e.target.value })} />
+                {!editing.includes(item.key) && <button type="button" className="secondary"
+                  aria-label={`Change price of ${name}`} onClick={() => setEditing([...editing, item.key])}>Price</button>}
                 <button type="button" className="secondary" aria-label={`Remove ${name}`}
-                  onClick={() => setBasket({ ...basket, items: basket.items.filter((i) => i.key !== item.key) })}>Remove</button>
+                  onClick={() => {
+                    const items = basket.items.filter((i) => i.key !== item.key);
+                    // an emptied basket starts again, dropping any quote and customer
+                    if (items.length) setBasket({ ...basket, items });
+                    else reset();
+                  }}>Remove</button>
               </div>
             </div>
           );
         })}
         {basket.items.length > 0 && <>
-          {cashier.can_discount && <Field label="Discount on the whole sale" inputMode="decimal" value={basket.discount}
-            onChange={(e) => setBasket({ ...basket, discount: e.target.value })} />}
+          <Field label="Discount on the whole sale" inputMode="decimal" value={basket.discount}
+            onChange={(e) => setBasket({ ...basket, discount: e.target.value })} />
+          {data.sale_fields?.map((field) => (
+            <Field key={field} label={field} maxLength={200} value={basket.fields[field] ?? ""}
+              onChange={(e) => setBasket({ ...basket, fields: { ...basket.fields, [field]: e.target.value } })} />
+          ))}
           <details>
-            <summary>Customer and notes</summary>
+            <summary>Customer and notes{customer && `: ${customer.name}`}</summary>
             <div className="stack">
-              <Field label="Customer name" maxLength={200} value={basket.name} onChange={(e) => setBasket({ ...basket, name: e.target.value })} />
-              <Field label="Customer phone" maxLength={50} value={basket.phone} onChange={(e) => setBasket({ ...basket, phone: e.target.value })} />
+              <Field label="Customer name" maxLength={200} value={basket.name}
+                onChange={(e) => setBasket({ ...basket, customerId: undefined, name: e.target.value })} />
+              <Field label="Customer phone" maxLength={50} value={basket.phone}
+                onChange={(e) => setBasket({ ...basket, customerId: undefined, phone: e.target.value })} />
+              {matches.map((c) => (
+                <button key={c.id} type="button" className="secondary" onClick={() =>
+                  setBasket({ ...basket, customerId: c.id, name: c.name, phone: c.phone ?? "" })}>
+                  Use {c.name} {c.phone}
+                </button>
+              ))}
+              {customer?.tax_exempt && <p>This customer is tax exempt.</p>}
               <Select label="Order type" options={CHANNELS} value={basket.channel}
                 onChange={(e) => setBasket({ ...basket, channel: e.target.value })} />
-              <Field label="Note" maxLength={500} value={basket.note} onChange={(e) => setBasket({ ...basket, note: e.target.value })} />
+              <Field label="Note" maxLength={500} value={basket.note}
+                onChange={(e) => setBasket({ ...basket, note: e.target.value })} />
             </div>
           </details>
           {problem && <Problem text={problem} />}
@@ -211,13 +336,17 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
               <div className="grand"><dt>To pay</dt><dd>{currency} {priced.totals.payable}</dd></div>
             </dl>
           )}
+          {needsApproval && <p role="status">{approvedBy ? "Approved by a manager" : "A manager must approve this"}</p>}
           <div className="row">
-            <button type="button" disabled={!!problem || stopped} onClick={() => setPaying(true)}>Take cash (F9)</button>
+            <button type="button" disabled={!ready} onClick={pay}>Take cash (F9)</button>
             <button type="button" className="secondary" onClick={async () => {
               await saveHeld([...held, { ...basket, key: uuid7(), at: new Date().toISOString() }]);
-              setBasket(EMPTY);
+              reset();
             }}>Hold</button>
-            <button type="button" className="secondary" onClick={() => setBasket(EMPTY)}>Clear</button>
+            <button type="button" className="secondary" disabled={!ready || saving} onClick={() => saveDocument("quote")}>Save as quote</button>
+            {data.orders_enabled && <button type="button" className="secondary" disabled={!ready || saving}
+              onClick={() => saveDocument("order")}>Save as order</button>}
+            <button type="button" className="secondary" onClick={() => setDialog("cancel")}>Cancel basket</button>
           </div>
         </>}
         {held.map((h) => (
@@ -226,62 +355,22 @@ export function Sell({ data, device, cashier, stopped, onSold, sync }: {
             <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={async () => {
               const { key, at, ...rest } = h;
               // drop anything no longer sold
-              setBasket({ ...rest, items: rest.items.filter((i) => products.has(i.product_id)) });
+              setBasket({ ...EMPTY, ...rest, items: rest.items.filter((i) => products.has(i.product_id)) });
+              setEditing(rest.items.filter((i) => i.price !== undefined).map((i) => i.key));
               await saveHeld(held.filter((x) => x.key !== key));
             }}>Resume</button>
           </div>
         ))}
       </section>
 
-      {paying && priced && <Pay payable={priced.totals.payable} currency={currency} places={places}
-        onClose={() => setPaying(false)} onPay={complete} />}
+      {dialog === "pay" && priced && <Pay payable={priced.totals.payable} currency={currency} places={places}
+        onClose={() => setDialog(undefined)} onPay={complete} />}
+      {dialog === "approve" && <Approve approvers={data.staff.filter((s) => s.can_discount)}
+        onClose={() => setDialog(undefined)} onApproved={(by) => { setApproval({ by, of: seen }); setDialog("pay"); }} />}
+      {dialog === "cancel" && <CancelBasket onClose={() => setDialog(undefined)} onConfirm={cancel} />}
+      {documents && <Documents rows={documents} currency={currency} onClose={() => setDocuments(undefined)} onLoad={load} />}
       {configure && <Configure product={configure} products={products} onClose={() => setConfigure(undefined)}
         onAdd={(choices) => { setConfigure(undefined); add(configure, choices); }} />}
     </div>
-  );
-}
-
-function Pay({ payable, currency, places, onClose, onPay }: {
-  payable: string; currency: string; places: number; onClose: () => void; onPay: (tendered: string) => Promise<void>;
-}) {
-  const [given, setGiven] = useState(payable);
-  const [busy, setBusy] = useState(false);
-  const tendered = amount(given, places);
-  const enough = !!tendered && atLeast(tendered, payable);
-  return (
-    <Dialog title={`Cash: ${currency} ${payable}`} onClose={onClose}>
-      <form onSubmit={async (e) => {
-        e.preventDefault();
-        if (!enough || busy) return;
-        setBusy(true); // one press, one sale
-        await onPay(tendered);
-      }}>
-        <Field label="Cash received" inputMode="decimal" value={given} autoFocus
-          onFocus={(e) => e.target.select()} onChange={(e) => setGiven(e.target.value)} />
-        <p aria-live="polite">{enough ? `Change: ${difference(tendered, payable, places)}` : "Not enough yet"}</p>
-        <button disabled={!enough || busy}>Complete sale</button>
-      </form>
-    </Dialog>
-  );
-}
-
-function Configure({ product, products, onClose, onAdd }: {
-  product: Product; products: Map<string, Product>; onClose: () => void; onAdd: (choices: string[]) => void;
-}) {
-  const groups = [...new Set(product.components.map((c) => c.group).filter(Boolean))] as string[];
-  return (
-    <Dialog title={product.name} onClose={onClose}>
-      <form onSubmit={(e) => {
-        e.preventDefault();
-        const form = new FormData(e.currentTarget);
-        onAdd(groups.map((g) => String(form.get(g))));
-      }}>
-        {groups.map((g) => (
-          <Select key={g} label={g} name={g} options={product.components.filter((c) => c.group === g)
-            .map((c) => [c.product_id, products.get(c.product_id)?.name ?? "Unavailable"])} />
-        ))}
-        <button>Add to basket</button>
-      </form>
-    </Dialog>
   );
 }

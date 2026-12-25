@@ -8,6 +8,15 @@ import * as store from "@/lib/pos/store";
 
 const TRIES = 5;
 
+/** Check a PIN, counting wrong tries. Returns the problem, or "" when it is right. */
+export async function tryPin(staff: Staff, pin: string): Promise<string> {
+  const locks = (await store.get<Record<string, number>>("locks")) ?? {};
+  if ((locks[staff.id] ?? 0) >= TRIES) return "Too many wrong PINs. Connect to the internet and sync to try again.";
+  const right = await checkPin(pin, staff.verifier);
+  await store.put("locks", { ...locks, [staff.id]: right ? 0 : (locks[staff.id] ?? 0) + 1 });
+  return right ? "" : "That PIN is not right.";
+}
+
 export function Unlock({ data, onUnlock, onForget }:
   { data: TillData; onUnlock: (staff: Staff) => void; onForget?: () => Promise<void> }) {
   const [error, setError] = useState("");
@@ -27,16 +36,10 @@ export function Unlock({ data, onUnlock, onForget }:
         const target = event.currentTarget;
         const staff = data.staff.find((s) => s.id === form.get("cashier"))!;
         setBusy(true);
-        const locks = (await store.get<Record<string, number>>("locks")) ?? {};
-        if ((locks[staff.id] ?? 0) >= TRIES) {
-          setError("Too many wrong PINs. Connect to the internet and sync to try again.");
-        } else {
-          const right = await checkPin(String(form.get("pin")), staff.verifier);
-          await store.put("locks", { ...locks, [staff.id]: right ? 0 : (locks[staff.id] ?? 0) + 1 });
-          if (right) return onUnlock(staff);
-          setError("That PIN is not right.");
-          target.reset();
-        }
+        const problem = await tryPin(staff, String(form.get("pin")));
+        if (!problem) return onUnlock(staff);
+        setError(problem);
+        target.reset();
         setBusy(false);
       }}>
         <h2>Unlock the till</h2>

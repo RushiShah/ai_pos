@@ -30,8 +30,13 @@ from app.core.context import Ctx
 from app.users.models import User
 
 
+def canonical(data: SaleIn) -> str:
+    """What makes a resend "the same sale". Defaults are left out, so adding a field later changes nothing."""
+    return json.dumps(data.model_dump(mode="json", exclude_defaults=True), sort_keys=True)
+
+
 def _hash(data: SaleIn) -> str:
-    return hashlib.sha256(json.dumps(data.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(canonical(data).encode()).hexdigest()
 
 
 def _totals_match(data: SaleIn) -> bool:
@@ -90,9 +95,11 @@ def _quoted(db: Session, data: SaleIn, branch_id) -> tuple[SalesDocument | None,
     return document, document.lines if data.sold_at <= document.created_at + valid else []
 
 
-def _honoured(line, quoted: list) -> bool:
+def _honoured(line, lines: list, quoted: list) -> bool:
+    """The quoted price, for no more of the product in the whole sale than was quoted."""
+    bought = sum(other.quantity for other in lines if other.product_id == line.product_id)
     return any(q["product_id"] == str(line.product_id) and Decimal(q["unit_price"]) == line.unit_price
-               and line.quantity <= Decimal(q["quantity"]) for q in quoted)
+               and bought <= Decimal(q["quantity"]) for q in quoted)
 
 
 def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, customer, quoted: list) -> set[str]:
@@ -128,7 +135,7 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
         if line.override:
             if not approved:
                 flags.add("override_not_permitted")
-        elif line.unit_price != listed and not _honoured(line, quoted):
+        elif line.unit_price != listed and not _honoured(line, data.lines, quoted):
             flags.add("price_differs")
         exempt = customer is not None and customer.tax_exempt
         expected = [] if exempt or not product.tax_category_id else tax.components_for(db, product.tax_category_id, day)
@@ -198,7 +205,8 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
         flags.add("stock_negative")
 
     sale.flags = sorted(flags)
-    if document:
+    # a sale with nothing from the quote is not that quote
+    if document and {q["product_id"] for q in document.lines} & {str(i) for i in products}:
         document.status, document.sale_id = "converted", data.id
     db.add(sale)
     db.flush()

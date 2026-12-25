@@ -120,5 +120,12 @@ export function amount(text: string, places: number): string | null {
   return match && (match[1] || match[2]) && (match[2] ?? "").length <= places ? value : null;
 }
 
+/** Whether all discounts together exceed `limit` percent of the sale before them. */
+export function overLimit(lines: CalcLine[], orderDiscount: string, limit: number): boolean {
+  const gross = sum(lines.map((l) => mul(parse(l.quantity), parse(l.unit_price))));
+  const given = sum([parse(orderDiscount), ...lines.map((l) => parse(l.discount ?? "0"))]);
+  return compare(mul(given, [BigInt(100), BigInt(1)]), mul(gross, [BigInt(limit), BigInt(1)])) > 0;
+}
+
 export const difference = (a: string, b: string, places: number) => format(sub(parse(a), parse(b)), places);
 export const atLeast = (a: string, b: string) => compare(parse(a), parse(b)) >= 0;

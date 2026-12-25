@@ -38,8 +38,8 @@ export default function Till() {
 
   const count = useCallback(async () => {
     const sales = await store.queue.all();
-    setWaiting(sales.length);
-    setRejected(sales.filter((s) => s.error).map((s) => `${s.body.number}: ${s.error}`));
+    setWaiting(sales.filter((s) => !s.kind).length);
+    setRejected(sales.filter((s) => s.error).map((s) => `${s.body.number ?? "Cancelled basket"}: ${s.error}`));
   }, []);
 
   /** Send waiting sales and refresh the cached data. Waits longer after each failure unless forced. */
@@ -49,8 +49,8 @@ export default function Till() {
     running.current = true;
     try {
       let contacted = false; // only a real reply from the server counts as being online
-      let ok = await syncQueue(store.queue, async (body) => {
-        await deviceApi(device.token, "/pos/sales", body);
+      let ok = await syncQueue(store.queue, async (body, kind) => {
+        await deviceApi(device.token, kind === "cancel" ? "/pos/cancellations" : "/pos/sales", body);
         contacted = true;
       });
       if (ok && (force || Date.now() - refreshed.current > REFRESH_MS)) {

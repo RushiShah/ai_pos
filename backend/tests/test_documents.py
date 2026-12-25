@@ -87,3 +87,29 @@ def test_invoice_numbers_run_without_gaps_and_a_sale_gets_one(signup, app):
     with pytest.raises(ProgrammingError, match="permission denied"):
         with session_scope(owner.tenant["id"]) as db:
             db.execute(text("DELETE FROM invoices"))
+
+
+def test_a_sale_with_none_of_the_quoted_items_leaves_the_quote_open(signup, app):
+    owner, item, till = setup(signup, app)
+    q = quote(till, owner, item).json()
+    other = product(owner, "Pen", track_stock=False)
+    assert submit(till, sale(till, owner, other, document_id=q["id"])).json()["flags"] == []
+    assert [d["number"] for d in till.get(f"{API}/pos/documents").json()] == [q["number"]]
+
+
+def test_the_quoted_quantity_cannot_be_stretched_over_two_lines(signup, app):
+    owner, item, till = setup(signup, app)
+    q = quote(till, owner, item, price="100").json()  # two units
+    owner.patch(f"{API}/products/{item['id']}", json={"price": "120"})
+    body = sale(till, owner, item, quantity="2", price="100", document_id=q["id"])
+    body["lines"].append(dict(body["lines"][0]))
+    assert "price_differs" in submit(till, body).json()["flags"]
+
+
+def test_a_sales_fingerprint_ignores_fields_it_never_set(signup, app):
+    from app.sales.ingest import canonical
+    from app.sales.schemas import SaleIn
+
+    owner, item, till = setup(signup, app)
+    text_ = canonical(SaleIn.model_validate(sale(till, owner, item)))
+    assert "document_id" not in text_ and "override" not in text_

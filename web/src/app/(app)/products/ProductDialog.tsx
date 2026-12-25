@@ -43,7 +43,7 @@ export function ProductDialog({ product, products, onClose, onSaved }:
         price: v.price || "0", min_price: v.min_price || null, max_price: v.max_price || null,
         category_id: v.category_id || null, brand_id: v.brand_id || null, unit_id: v.unit_id || null,
         tax_category_id: (v.tax_category_id ?? product.tax_category_id) || null,
-        parent_id: v.parent_id || null,
+        parent_id: v.parent_id || null, quick_key: form.has("quick_key"),
         unavailable_branch_ids: branches.data ? form.getAll("unavailable") : product.unavailable_branch_ids ?? [],
         components: form.getAll("component_product").map((id, i) =>
           ({ product_id: id, quantity: quantities[i], group: groups[i] || null })),
@@ -70,6 +70,9 @@ export function ProductDialog({ product, products, onClose, onSaved }:
       <Select label="Unit" name="unit_id" options={options(units.data)} defaultValue={product.unit_id ?? ""} />
       <Select label="Variant of" name="parent_id" defaultValue={product.parent_id ?? ""}
         options={options(others.filter((p) => !p.parent_id), "Not a variant")} />
+      <label className="check">
+        <input type="checkbox" name="quick_key" defaultChecked={product.quick_key} />Show as quick key on the till
+      </label>
       <Field label="Tags" name="tags" hint="Separate with commas" defaultValue={product.tags?.join(", ")} />
       <TextArea label="Attributes" name="attributes" hint="One per line, for example size: M"
         defaultValue={Object.entries(product.attributes ?? {}).map(([k, v]) => `${k}: ${v}`).join("\n")} />

@@ -2,7 +2,7 @@
 import examples from "../../../../shared/tax-examples.json";
 import { componentsFor, priceFor, type TillData } from "./catalog";
 import { blocked, checkPin, syncQueue, type QueuedSale, type SaleQueue } from "./queue";
-import { amount, calculate } from "./totals";
+import { amount, calculate, overLimit } from "./totals";
 
 describe("till totals match the server", () => {
   it.each(examples as any[])("$name", (e) => {
@@ -108,5 +108,32 @@ describe("typed numbers", () => {
     for (const [text, places] of [["1.2345", 3], ["1.5", 0], ["-1", 2], ["abc", 2], ["", 2], ["1234567890", 3]] as const) {
       expect(amount(text, places)).toBeNull();
     }
+  });
+});
+
+describe("customer prices and approval", () => {
+  it("gives a customer group its price, ahead of the branch price", () => {
+    const withGroup = { ...data, price_lists: [...data.price_lists,
+      { id: "g", branch_id: null, customer_group: "trade", starts_at: null, ends_at: null,
+        prices: [{ product_id: "p", price: "60", min_quantity: "1" }] }] } as TillData;
+    const at = new Date("2021-01-15T00:00:00Z");
+    expect(priceFor(withGroup, product, "1", at, "trade")).toBe("60");
+    expect(priceFor(withGroup, product, "1", at)).toBe("70");
+    expect(priceFor(withGroup, product, "1", at, "retail")).toBe("70");
+  });
+  it("measures the whole sale's discount against the limit", () => {
+    const lines = [{ quantity: "2", unit_price: "50", discount: "6", components: [] }];
+    expect(overLimit(lines, "4", 10)).toBe(false);
+    expect(overLimit(lines, "4.01", 10)).toBe(true);
+    expect(overLimit([{ ...lines[0], discount: "0" }], "0", 0)).toBe(false);
+  });
+});
+
+describe("sync sends each kind of entry", () => {
+  it("passes the kind to the sender", async () => {
+    const q = memory([queued("1"), { ...queued("2"), kind: "cancel" }]);
+    const sent: (string | undefined)[] = [];
+    await syncQueue(q, async (_, kind) => void sent.push(kind));
+    expect(sent).toEqual([undefined, "cancel"]);
   });
 });

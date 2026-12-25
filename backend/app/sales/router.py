@@ -16,6 +16,7 @@ from app.providers import registry
 from app.sales import ingest
 from app.sales.models import Invoice, Sale, SaleNote
 from app.sales.schemas import SaleIn
+from app.settings_ import service as settings
 from app.tenants.models import Tenant
 from app.users.models import User
 
@@ -75,9 +76,11 @@ def one(id: UUID, ctx: CurrentCtx, db: Db):
     sale = _get(db, ctx, id)
     notes = db.scalars(select(SaleNote).where(SaleNote.sale_id == id)).all()
     data = sale.payload
+    invoice = db.scalar(select(Invoice).where(Invoice.sale_id == id))
     return {**_summary(db, sale), "lines": data["lines"], "totals": data["totals"], "tendered": data["tendered"],
             "buyer": data["customer"], "note": data["note"], "fields": data.get("fields", {}),
-            "invoice": db.scalar(select(Invoice.number).where(Invoice.sale_id == id)),
+            "invoice": invoice and invoice.number, "invoice_text": invoice and invoice.text,
+            "can_invoice": settings.get(db, "sales.invoices_enabled"),
             "conflicts": sum(n.kind == "conflict" for n in notes),
             "resolutions": [n.detail["note"] for n in notes if n.kind == "resolved"]}
 

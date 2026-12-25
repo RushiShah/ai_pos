@@ -34,7 +34,8 @@ function Detail({ id, onClose, onChange }: { id: string; onClose: () => void; on
     <Dialog title={s ? `Receipt ${s.number}` : "Sale"} onClose={onClose} drawer>
       {sale.error && <Problem text={sale.error} />}
       {!s ? <Loading /> : <div className="stack">
-        <p>{new Date(s.sold_at).toLocaleString()} · {s.cashier}{s.customer && ` · ${s.customer.name} ${s.customer.phone}`}</p>
+        <p>{new Date(s.sold_at).toLocaleString()} · {s.cashier}{s.buyer?.name && ` · ${s.buyer.name} ${s.buyer.phone}`}</p>
+        {Object.entries(s.fields).map(([k, v]) => <p key={k}>{k}: {String(v)}</p>)}
         <Flags sale={s} />
         {s.conflicts > 0 && <Problem text="A different sale arrived with the same ID and was kept for review." />}
         <ul>{s.lines.map((l: any, i: number) => <li key={i}>{l.quantity} × {l.name} at {l.unit_price}</li>)}</ul>
@@ -47,6 +48,21 @@ function Detail({ id, onClose, onChange }: { id: string; onClose: () => void; on
           })}>
             <Field label="What did you check?" name="note" required />
             <button disabled={action.busy}>Mark as reviewed</button>
+          </form>
+        )}
+        {s.invoice_text && <>
+          <pre className="receipt">{s.invoice_text}</pre>
+          <button type="button" className="secondary" onClick={() => print()}>Print invoice</button>
+        </>}
+        {!s.invoice && s.can_invoice && can("sales.create") && (
+          <form onSubmit={action.submit(async (v) => {
+            await api(`/sales/${id}/invoice`, { body: v });
+            await sale.reload();
+          })}>
+            <Field label="Buyer name" name="name" defaultValue={s.buyer?.name} required />
+            <Field label="Buyer address" name="address" />
+            <Field label="Buyer tax number" name="tax_number" />
+            <button disabled={action.busy}>Issue invoice</button>
           </form>
         )}
         <button type="button" className="secondary" onClick={() => action.run(async () => {
@@ -72,16 +88,12 @@ function Detail({ id, onClose, onChange }: { id: string; onClose: () => void; on
   );
 }
 
-export default function Sales() {
+function SaleList() {
   const [flagged, setFlagged] = useState(false);
   const [open, setOpen] = useState("");
   const sales = useData<any[]>(`/sales${flagged ? "?flagged=true" : ""}`);
   return (
     <>
-      <div className="row spread">
-        <h1>{t("nav.sales")}</h1>
-        <Link href="/pos">Open the till</Link>
-      </div>
       <section className="card stack">
         <label className="check">
           <input type="checkbox" checked={flagged} onChange={(e) => setFlagged(e.target.checked)} /> Needs review only
@@ -90,6 +102,7 @@ export default function Sales() {
           { key: "number", header: "Receipt" },
           { key: "sold_at", header: "Sold", render: (s) => new Date(s.sold_at).toLocaleString() },
           { key: "cashier", header: "Cashier" },
+          { key: "customer", header: "Customer" },
           { key: "total", header: "Total", render: (s) => `${s.currency} ${money(s.total, s.currency)}` },
           { key: "flags", header: "Review", render: (s) => <Flags sale={s} /> },
           { key: "actions", header: t("common.actions"), render: (s) => (
@@ -98,6 +111,68 @@ export default function Sales() {
         ]} />
       </section>
       {open && <Detail id={open} onClose={() => setOpen("")} onChange={sales.reload} />}
+    </>
+  );
+}
+
+function DocumentList() {
+  const { can, tenant } = useSession();
+  const documents = useData<any[]>("/documents");
+  const action = useAction();
+  return (
+    <section className="card stack">
+      {action.error && <Problem text={action.error} />}
+      <DataTable caption="Quotes and orders" rows={documents.data} error={documents.error} columns={[
+        { key: "number", header: "Number" },
+        { key: "customer", header: "Customer", render: (d) => d.customer?.name ?? "" },
+        { key: "total", header: "Total", render: (d) => `${tenant.currency} ${money(d.total, tenant.currency)}` },
+        { key: "valid_until", header: "Prices held until", render: (d) => new Date(d.valid_until).toLocaleDateString() },
+        { key: "status", header: t("common.status") },
+        { key: "actions", header: t("common.actions"), render: (d) => d.status === "open" && can("sales.edit") ? (
+          <button type="button" className="secondary" aria-label={`Cancel ${d.number}`} onClick={() => action.run(async () => {
+            await api(`/documents/${d.id}/cancel`, { method: "POST" });
+            await documents.reload();
+          })}>{t("common.cancel")}</button>
+        ) : null },
+      ]} />
+    </section>
+  );
+}
+
+function CancelledList() {
+  const { tenant } = useSession();
+  const rows = useData<any[]>("/cancellations");
+  return (
+    <section className="card">
+      <DataTable caption="Cancelled baskets" rows={rows.data} error={rows.error} columns={[
+        { key: "cancelled_at", header: "When", render: (c) => new Date(c.cancelled_at).toLocaleString() },
+        { key: "cashier", header: "Cashier" },
+        { key: "reason", header: "Reason" },
+        { key: "lines", header: "Items", render: (c) => c.lines.map((l: any) => `${l.quantity} × ${l.name}`).join(", ") },
+        { key: "total", header: "Total", render: (c) => `${tenant.currency} ${money(c.total, tenant.currency)}` },
+      ]} />
+    </section>
+  );
+}
+
+const VIEWS = { "Completed sales": SaleList, "Quotes and orders": DocumentList, "Cancelled baskets": CancelledList };
+
+export default function Sales() {
+  const [view, setView] = useState<keyof typeof VIEWS>("Completed sales");
+  const View = VIEWS[view];
+  return (
+    <>
+      <div className="row spread">
+        <h1>{t("nav.sales")}</h1>
+        <Link href="/pos">Open the till</Link>
+      </div>
+      <div className="row" role="group" aria-label="Show">
+        {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((name) => (
+          <button key={name} type="button" className={view === name ? undefined : "secondary"}
+            aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>
+        ))}
+      </div>
+      <View />
     </>
   );
 }

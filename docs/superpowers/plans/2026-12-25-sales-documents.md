@@ -20,10 +20,10 @@
 5. A tax-exempt or group-priced customer gets the same total on till and server.
 
 ## Tasks
-- [ ] 1. Customers: `GET/POST /customers`, `PATCH /customers/{id}`, archive; duplicate phone 409. Sale payload `customer {id, name, phone}` links or creates; server prices by group and exemption. Migration 0014. `tests/test_customers.py`.
-- [ ] 2. Approvals: line `override`, sale `approved_by`; flags `discount_not_permitted`, `override_not_permitted`. `tests/test_sales.py`.
-- [ ] 3. Sale fields (`pos.sale_fields`), `products.quick_key`, `POST /pos/cancellations` (idempotent), `GET /cancellations`. `tests/test_till_extras.py`.
-- [ ] 4. Documents: `POST/GET /pos/documents`, `GET /documents`, `POST /documents/{id}/cancel`; sale `document_id` converts once. `POST /sales/{id}/invoice`. `tests/test_documents.py`.
-- [ ] 5. Till: customer picker, price override and approval dialog, sale fields, quick keys, cancel reason, quote/order save and load. Vitest for group prices and the discount limit.
-- [ ] 6. Back office: Customers screen, Sales tabs (documents, cancellations), invoice button, sales settings card. Browser test through the whole flow.
-- [ ] 7. Full run, self-review, README.
+- [x] 1. Customers: `GET/POST /customers`, `PATCH /customers/{id}`, archive; duplicate phone 409. Sale payload `customer {id, name, phone}` links or creates; server prices by group and exemption. Migration 0014. `tests/test_customers.py`.
+- [x] 2. Approvals: line `override`, sale `approved_by`; flags `discount_not_permitted`, `override_not_permitted`. `tests/test_sales.py`.
+- [x] 3. Sale fields (`pos.sale_fields`), `products.quick_key`, `POST /pos/cancellations` (idempotent), `GET /cancellations`. `tests/test_till_extras.py`.
+- [x] 4. Documents: `POST/GET /pos/documents`, `GET /documents`, `POST /documents/{id}/cancel`; sale `document_id` converts once. `POST /sales/{id}/invoice`. `tests/test_documents.py`.
+- [x] 5. Till: customer picker, price override and approval dialog, sale fields, quick keys, cancel reason, quote/order save and load. Vitest for group prices and the discount limit.
+- [x] 6. Back office: Customers screen, Sales tabs (documents, cancellations), invoice button, sales settings card. Browser test through the whole flow.
+- [x] 7. Full run, self-review, README.

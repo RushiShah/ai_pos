@@ -2,9 +2,9 @@
 
 Requirements: [requirements.md](requirements.md). Design: [docs/superpowers/specs](docs/superpowers/specs).
 
-**Built so far: the foundation (piece 1 of 9) and most of piece 2: catalog, prices, taxes, stock, and a cash till that works offline.**
-Still to come in piece 2: quotes, sales orders, invoices, manager approval at the till, price override, custom
-sale fields, quick keys, a log of cancelled baskets and stored customers. Card payments, returns and shifts are piece 3.
+**Built so far: the foundation (piece 1 of 9) and the sales path (piece 2):** catalog, prices, taxes, stock,
+customers, a cash till that works offline, manager approval, quotes, sales orders, invoices and a cancel log.
+Card payments, returns, shifts and hardware are piece 3 and not built yet.
 
 ## Run it (Windows PowerShell)
 
@@ -35,6 +35,11 @@ Open http://localhost:3000/signup.
 1. Add a register under **Organisation**, and have each cashier set a till PIN under **My security**.
 2. Open `/pos` while signed in as someone who may manage devices, and pick the register. That person is then signed out.
 3. Cashiers unlock with their PIN. F2 searches or scans, F9 takes cash.
+
+Under **Settings → Sales** you set how much a cashier may discount without a manager (10% by default), extra
+fields to ask on each sale, how long quoted prices hold, and whether sales orders and invoices are on.
+Discounts above the limit and any price change need a manager's till PIN. Quotes and orders need a connection.
+The server checks that the named approver may approve, but takes the till's word that the PIN was typed.
 
 Offline use needs the production build (`npm run build; npm start`) and either `localhost` or HTTPS.
 A till stops selling after 72 hours offline or 500 unsent sales (`pos.offline_max_hours`, `pos.offline_max_sales`).

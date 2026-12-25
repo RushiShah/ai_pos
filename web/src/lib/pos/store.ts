@@ -42,6 +42,9 @@ export async function saveSale(make: (count: number) => QueuedSale): Promise<Que
   return sale;
 }
 
+export const enqueue = (entry: QueuedSale) =>
+  run(["sales"], "readwrite", (tx) => void tx.objectStore("sales").add(entry));
+
 export const queue: SaleQueue & { all(): Promise<QueuedSale[]> } = {
   all: () => run<QueuedSale[]>(["sales"], "readonly", (tx) => tx.objectStore("sales").getAll()),
   remove: (id) => run(["sales"], "readwrite", (tx) => void tx.objectStore("sales").delete(id)),
