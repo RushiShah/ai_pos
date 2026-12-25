@@ -14,7 +14,7 @@ from app.core.errors import AppError, not_found
 from app.pos import devices
 from app.providers import registry
 from app.sales import ingest
-from app.sales.models import Sale, SaleNote
+from app.sales.models import Invoice, Sale, SaleNote
 from app.sales.schemas import SaleIn
 from app.tenants.models import Tenant
 from app.users.models import User
@@ -76,7 +76,8 @@ def one(id: UUID, ctx: CurrentCtx, db: Db):
     notes = db.scalars(select(SaleNote).where(SaleNote.sale_id == id)).all()
     data = sale.payload
     return {**_summary(db, sale), "lines": data["lines"], "totals": data["totals"], "tendered": data["tendered"],
-            "buyer": data["customer"], "note": data["note"],
+            "buyer": data["customer"], "note": data["note"], "fields": data.get("fields", {}),
+            "invoice": db.scalar(select(Invoice.number).where(Invoice.sale_id == id)),
             "conflicts": sum(n.kind == "conflict" for n in notes),
             "resolutions": [n.detail["note"] for n in notes if n.kind == "resolved"]}
 
@@ -96,7 +97,7 @@ def receipt_text(db, sale: Sale) -> str:
     lines = [f"{line['quantity']} x {line['name']} @ {line['unit_price']}" for line in data["lines"]]
     taxes = [f"{name}: {value}" for name, value in data["totals"]["taxes"].items()]
     return "\n".join(filter(None, [
-        tenant.branding.get("receipt_header") or tenant.name, f"Receipt {sale.number}", *lines, *taxes,
+        tenant.branding.get("receipt_header") or tenant.name, f"Receipt {sale.number}", *(f"{k}: {v}" for k, v in data.get("fields", {}).items()), *lines, *taxes,
         f"Total {sale.currency} {data['totals']['payable']}", tenant.branding.get("receipt_footer")]))
 
 

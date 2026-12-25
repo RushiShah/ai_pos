@@ -46,3 +46,41 @@ class SaleNote(TenantMixin, Base):
     kind: Mapped[str]
     actor_id: Mapped[UUID | None]
     detail: Mapped[dict] = mapped_column(JSONB)
+
+
+class Cancellation(TenantMixin, Base):
+    """A basket thrown away at a till, and why."""
+    __tablename__ = "cancellations"
+    branch_id: Mapped[UUID]
+    device_id: Mapped[UUID]
+    cashier_id: Mapped[UUID]
+    cancelled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str]
+    total: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    lines: Mapped[list] = mapped_column(JSONB)
+
+
+class SalesDocument(TenantMixin, Base):
+    """A quote or a sales order: a price offered, not yet a sale."""
+    __tablename__ = "sales_documents"
+    kind: Mapped[str]
+    sequence: Mapped[int]
+    number: Mapped[str]
+    branch_id: Mapped[UUID]
+    cashier_id: Mapped[UUID]
+    customer_id: Mapped[UUID | None]
+    status: Mapped[str] = mapped_column(default="open")
+    lines: Mapped[list] = mapped_column(JSONB)
+    total: Mapped[Decimal] = mapped_column(Numeric(19, 4))
+    note: Mapped[str]
+    sale_id: Mapped[UUID | None]
+
+
+class Invoice(TenantMixin, Base):
+    __tablename__ = "invoices"
+    legal_entity_id: Mapped[UUID]
+    sequence: Mapped[int]
+    number: Mapped[str]
+    sale_id: Mapped[UUID]
+    buyer: Mapped[dict] = mapped_column(JSONB)
+    text: Mapped[str]

@@ -172,3 +172,20 @@ def test_the_discount_limit_is_the_business_setting(signup, member, app):
     body = sale(till, member(owner, "c@a.com"), item, discount="1")
     assert submit(till, body).json()["flags"] == ["discount_not_permitted"]
     assert till.get(f"{API}/pos/bootstrap").json()["discount_limit_percent"] == 0
+
+
+def test_tax_dates_follow_the_branch_clock(signup, app):
+    owner = signup()  # the business is in Nairobi
+    branch = owner.get(f"{API}/branches").json()[0]["id"]
+    assert owner.patch(f"{API}/branches/{branch}", json={"timezone": "Pacific/Auckland"}).status_code == 200
+    vat = lambda rate: [{"name": "VAT", "rate": rate}]
+    category = owner.post(f"{API}/tax-categories", json={"name": "Std", "effective_from": "2020-01-01",
+                                                         "components": vat("10")}).json()["id"]
+    owner.post(f"{API}/tax-categories/{category}/rates",
+               json={"effective_from": "2021-01-01", "components": vat("16")})
+    item = product(owner, tax_category_id=category, track_stock=False)
+    till = enrol(owner, app)
+    body = sale(till, owner, item, components=vat("16"))
+    body["sold_at"] = "2020-12-31T12:00:00Z"  # already January in Auckland
+    assert submit(till, body).json()["flags"] == []
+    assert till.get(f"{API}/pos/bootstrap").json()["tenant"]["timezone"] == "Pacific/Auckland"

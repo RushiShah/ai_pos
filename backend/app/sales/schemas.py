@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -61,5 +61,7 @@ class SaleIn(BaseModel):
     tendered: Money
     customer: CustomerRef | None = None
     note: str = Field("", max_length=500)
+    fields: dict[Name, Annotated[str, Field(max_length=200)]] = Field({}, max_length=10)
+    document_id: UUID | None = None  # the quote or order this came from
     order_type: str = Field("", max_length=50)
     channel: Literal["in_store", "online", "delivery", "phone", "other"] = "in_store"

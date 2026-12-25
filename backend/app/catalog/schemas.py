@@ -24,6 +24,7 @@ class ProductIn(BaseModel):
     type: Literal["physical", "service", "digital", "bundle", "kit", "composite"] = "physical"
     sku: Code | None = None
     internal_ref: Code | None = None
+    quick_key: bool = False
     barcodes: list[Code] = Field([], max_length=20)
     category_id: UUID | None = None
     brand_id: UUID | None = None

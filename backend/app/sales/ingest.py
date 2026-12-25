@@ -18,10 +18,10 @@ from app.core.model import now
 from app.customers import router as customers
 from app.customers.models import Customer
 from app.settings_ import service as settings
-from app.org.models import Register, Warehouse
+from app.org.models import Branch, Register, Warehouse
 from app.pos.devices import Till
-from app.sales.models import Sale, SaleLine, SaleNote
-from app.sales.schemas import SaleIn
+from app.sales.models import Sale, SaleLine, SaleNote, SalesDocument
+from app.sales.schemas import CustomerRef, SaleIn
 from app.stock import service as stock
 from app.tax import service as tax
 from app.tax.engine import calculate
@@ -53,9 +53,8 @@ def _same_taxes(sold: list, expected: list) -> bool:
     return [key(c.model_dump()) for c in sold] == [key(c) for c in expected]
 
 
-def _customer(db: Session, tenant_id, data: SaleIn) -> Customer | None:
-    """The buyer named on the sale, creating one a till added while offline."""
-    ref = data.customer
+def find_customer(db: Session, tenant_id, ref: CustomerRef | None) -> Customer | None:
+    """The buyer named by a till, creating one it added while offline."""
     if ref is None:
         return None
     found = (ref.id and db.get(Customer, ref.id)) or (ref.phone and customers.by_phone(db, ref.phone))
@@ -68,7 +67,7 @@ def _customer(db: Session, tenant_id, data: SaleIn) -> Customer | None:
     return row
 
 
-def _may(db: Session, tenant_id, user_id, permission: str, scope) -> bool:
+def may(db: Session, tenant_id, user_id, permission: str, scope) -> bool:
     user = user_id and db.get(User, user_id)
     return bool(user) and user.status == "active" and access.can(
         db, Ctx(tenant_id, user_id, None, None), permission, scope)
@@ -80,7 +79,23 @@ def _discount_percent(data: SaleIn) -> Decimal:
     return given * 100 / gross if gross else Decimal(100 if given else 0)
 
 
-def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, customer) -> set[str]:
+def _quoted(db: Session, data: SaleIn, branch_id) -> tuple[SalesDocument | None, list]:
+    """The open quote or order this sale came from, and the prices it still guarantees."""
+    if data.document_id is None:
+        return None, []
+    document = db.get(SalesDocument, data.document_id, with_for_update=True)
+    if document is None or document.status != "open" or document.branch_id != branch_id:
+        return None, []
+    valid = timedelta(days=settings.get(db, "sales.quote_valid_days"))
+    return document, document.lines if data.sold_at <= document.created_at + valid else []
+
+
+def _honoured(line, quoted: list) -> bool:
+    return any(q["product_id"] == str(line.product_id) and Decimal(q["unit_price"]) == line.unit_price
+               and line.quantity <= Decimal(q["quantity"]) for q in quoted)
+
+
+def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, customer, quoted: list) -> set[str]:
     flags = set()
     tenant = db.get(Tenant, till.tenant_id)
     if till.revoked:
@@ -95,15 +110,15 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
         flags.add("underpaid")
 
     scope = access.Scope("register", till.register_id)
-    if not _may(db, till.tenant_id, data.cashier_id, "sales.create", scope):
+    if not may(db, till.tenant_id, data.cashier_id, "sales.create", scope):
         flags.add("cashier_not_permitted")
-    approved = any(_may(db, till.tenant_id, who, "sales.approve", scope)
+    approved = any(may(db, till.tenant_id, who, "sales.approve", scope)
                    for who in (data.cashier_id, data.approved_by))
     limit = settings.get(db, "pos.discount_limit_percent", branch_id=branch_id)
     if not approved and _discount_percent(data) > limit:
         flags.add("discount_not_permitted")
 
-    day = data.sold_at.astimezone(ZoneInfo(tenant.timezone)).date()  # the business's own calendar
+    day = data.sold_at.astimezone(ZoneInfo(db.get(Branch, branch_id).timezone)).date()  # the shop's own calendar
     for line in data.lines:
         product = products[line.product_id]
         if product.archived_at:
@@ -113,7 +128,7 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
         if line.override:
             if not approved:
                 flags.add("override_not_permitted")
-        elif line.unit_price != listed:
+        elif line.unit_price != listed and not _honoured(line, quoted):
             flags.add("price_differs")
         exempt = customer is not None and customer.tax_exempt
         expected = [] if exempt or not product.tax_category_id else tax.components_for(db, product.tax_category_id, day)
@@ -155,8 +170,11 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
         products[product.id] = product
 
     register = db.get(Register, till.register_id)
-    customer = _customer(db, till.tenant_id, data)
-    flags = _flags(db, till, data, products, register.branch_id, customer)
+    customer = find_customer(db, till.tenant_id, data.customer)
+    document, quoted = _quoted(db, data, register.branch_id)
+    flags = _flags(db, till, data, products, register.branch_id, customer, quoted)
+    if data.document_id and document is None:
+        flags.add("document_already_used")
     sale = Sale(id=data.id, tenant_id=till.tenant_id, number=data.number, branch_id=register.branch_id,
                 register_id=register.id, device_id=till.device_id, cashier_id=data.cashier_id, customer_id=customer and customer.id, sold_at=data.sold_at,
                 currency=data.currency, total=data.totals.payable, tendered=data.tendered,
@@ -180,6 +198,8 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
         flags.add("stock_negative")
 
     sale.flags = sorted(flags)
+    if document:
+        document.status, document.sale_id = "converted", data.id
     db.add(sale)
     db.flush()
     db.add_all(SaleLine(tenant_id=till.tenant_id, sale_id=sale.id,

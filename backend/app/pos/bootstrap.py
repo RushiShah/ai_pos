@@ -57,7 +57,7 @@ def build(db: Session, till: Till) -> dict:
         return settings.get(db, key, branch_id=branch.id)
 
     return jsonable_encoder({
-        "tenant": {"name": tenant.name, "currency": tenant.currency, "locale": tenant.locale, "timezone": tenant.timezone,
+        "tenant": {"name": tenant.name, "currency": tenant.currency, "locale": tenant.locale, "timezone": branch.timezone,
                    "minor_units": minor_units(tenant.currency), "branding": tenant.branding},
         "branch": {"id": branch.id, "name": branch.name, "code": branch.code, "address": branch.address},
         "register": {"id": register.id, "name": register.name, "code": register.code},
@@ -78,6 +78,8 @@ def build(db: Session, till: Till) -> dict:
                       for c in db.scalars(select(Customer).where(Customer.archived_at.is_(None))
                                           .order_by(Customer.created_at.desc()).limit(CACHED_CUSTOMERS))],
         "discount_limit_percent": value("pos.discount_limit_percent"),
+        "sale_fields": value("pos.sale_fields"),
+        "orders_enabled": value("sales.orders_enabled"),
         "limits": {"offline_max_hours": value("pos.offline_max_hours"),
                    "offline_max_sales": value("pos.offline_max_sales")},
     })
