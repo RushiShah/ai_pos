@@ -17,6 +17,7 @@ from app.payments import service as payments
 from app.org.models import Branch, Device, Register
 from app.pos.devices import Till
 from app.settings_ import registry, service as settings
+from app.shifts import service as shifts
 from app.tax import service as tax
 from app.tenants.models import Tenant
 from app.users.models import User
@@ -57,6 +58,7 @@ def build(db: Session, till: Till) -> dict:
     def value(key):
         return settings.get(db, key, branch_id=branch.id)
 
+    shift = shifts.current(db, register.id)
     return jsonable_encoder({
         "tenant": {"name": tenant.name, "currency": tenant.currency, "locale": tenant.locale, "timezone": branch.timezone,
                    "minor_units": minor_units(tenant.currency), "branding": tenant.branding},
@@ -74,6 +76,10 @@ def build(db: Session, till: Till) -> dict:
         "tax_options": {"inclusive": value("tax.prices_include_tax"), "rounding": value("tax.rounding_mode"),
                         "level": value("tax.rounding_level"), "cash_step": value("tax.cash_rounding_step")},
         "payment_methods": payments.methods(db, branch.id),
+        "shift": shift and {"id": shift.id, "opened_at": shift.opened_at,
+                            "opening_float": payments.money(db, till.tenant_id, shift.opening_float)},
+        "require_shift": value("pos.require_shift"),
+        "blind_count": value("pos.blind_count"),
         "staff": staff,
         "customers": [{"id": c.id, "name": c.name, "phone": c.phone, "price_group": c.price_group,
                        "tax_exempt": c.tax_exempt}

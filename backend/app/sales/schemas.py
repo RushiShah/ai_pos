@@ -74,3 +74,4 @@ class SaleIn(BaseModel):
     document_id: UUID | None = None  # the quote or order this came from
     order_type: str = Field("", max_length=50)
     channel: Literal["in_store", "online", "delivery", "phone", "other"] = "in_store"
+    shift_id: UUID | None = None

@@ -24,6 +24,8 @@ from app.payments.models import Authorisation
 from app.pos.devices import Till
 from app.sales.models import Sale, SaleLine, SaleNote, SalesDocument
 from app.sales.schemas import CustomerRef, SaleIn
+from app.shifts import service as shifts
+from app.shifts.models import Shift
 from app.stock import service as stock
 from app.tax import service as tax
 from app.tax.engine import calculate
@@ -221,10 +223,19 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
                    for who in (data.cashier_id, data.approved_by))
     counted, holds, problems = _payments(db, data, customer, document, register.branch_id, approved)
     flags |= problems
+    shift = data.shift_id and db.get(Shift, data.shift_id)
+    if shift and shift.register_id != till.register_id:
+        shift = None
+    if data.shift_id and not shift:
+        flags.add("unknown_shift")
+    elif (not shift and shifts.used_on(db, till.register_id)
+          and settings.get(db, "pos.require_shift", branch_id=register.branch_id)):
+        flags.add("no_shift")
     sale = Sale(id=data.id, tenant_id=till.tenant_id, number=data.number, branch_id=register.branch_id,
                 register_id=register.id, device_id=till.device_id, cashier_id=data.cashier_id, customer_id=customer and customer.id, sold_at=data.sold_at,
                 currency=data.currency, total=data.totals.payable, tendered=data.tendered,
-                payload=data.model_dump(mode="json"), payload_hash=digest, flags=[])
+                payload=data.model_dump(mode="json"), payload_hash=digest, flags=[],
+                shift_id=shift.id if shift else None)
 
     warehouse = db.scalar(select(Warehouse).where(Warehouse.branch_id == register.branch_id,
                                                   Warehouse.archived_at.is_(None)).order_by(Warehouse.id).limit(1))
@@ -253,7 +264,7 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
     for method, amount, reference, id in counted:
         payments.receive(db, till.tenant_id, id=id, method=method, amount=amount, reference=reference,
                          branch_id=register.branch_id, register_id=register.id, received_by=data.cashier_id,
-                         sale_id=sale.id)
+                         sale_id=sale.id, shift_id=sale.shift_id)
     for hold in holds:
         hold.status, hold.sale_id = "used", sale.id
     db.add_all(SaleLine(tenant_id=till.tenant_id, sale_id=sale.id,

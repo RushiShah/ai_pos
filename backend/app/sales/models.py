@@ -25,6 +25,7 @@ class Sale(TenantMixin, Base):
     flags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     payload: Mapped[dict] = mapped_column(JSONB)
     payload_hash: Mapped[str]
+    shift_id: Mapped[UUID | None]
 
 
 class SaleLine(TenantMixin, Base):

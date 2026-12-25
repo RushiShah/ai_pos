@@ -22,6 +22,7 @@ class Payment(TenantMixin, Base):
     sale_id: Mapped[UUID | None]
     document_id: Mapped[UUID | None]
     account_id: Mapped[UUID | None]  # the gift card or customer topped up
+    shift_id: Mapped[UUID | None]  # the drawer it went into
 
 
 class Authorisation(TenantMixin, Base):

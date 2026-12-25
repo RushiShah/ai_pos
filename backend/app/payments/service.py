@@ -57,12 +57,19 @@ def lock(db: Session, id) -> None:
 
 
 def receive(db: Session, tenant_id, *, id=None, method: str, amount: Decimal, branch_id, received_by,
-            register_id=None, reference="", sale_id=None, document_id=None, account_id=None) -> Payment:
+            register_id=None, reference="", sale_id=None, document_id=None, account_id=None,
+            shift_id="open") -> Payment:
+    """`shift_id` "open" means whichever shift is open on the register that took the money."""
+    if shift_id == "open":
+        from app.shifts import service as shifts  # it reports on payments, so imports this module
+
+        shift = register_id and shifts.current(db, register_id)
+        shift_id = shift.id if shift else None
     rate = Decimal(str(settings.get(db, "payments.fees").get(method, 0)))
     places = minor_units(db.get(Tenant, tenant_id).currency)
     row = Payment(tenant_id=tenant_id, method=method, amount=amount, branch_id=branch_id,
                   register_id=register_id, received_by=received_by, reference=reference, sale_id=sale_id,
-                  document_id=document_id, account_id=account_id,
+                  document_id=document_id, account_id=account_id, shift_id=shift_id,
                   fee=(amount * rate / 100).quantize(Decimal(1).scaleb(-places)), **({"id": id} if id else {}))
     db.add(row)
     db.flush()
