@@ -131,7 +131,9 @@ test("customers, approval, quote, order, cancel log and invoice", async ({ page,
   await quickKey.click();
   await page.getByRole("button", { name: "Cancel basket" }).click();
   await dialog.getByLabel("Why is it cancelled?").fill("Wrong item");
+  const sent = page.waitForResponse("**/pos/cancellations"); // "all sent" may still show the old state
   await dialog.getByRole("button", { name: "Cancel basket" }).click();
+  await sent;
   await expect(page.getByText("Online · all sent")).toBeVisible();
   await checkPage(page);
 

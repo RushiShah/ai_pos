@@ -99,6 +99,7 @@ test("a branch manager is not offered catalog changes they cannot save", async (
   await other.goto(await emailedLink(other, email));
   await other.getByLabel("New password").fill(PASSWORD);
   await other.getByRole("button", { name: "Save" }).click();
+  await expect(other.getByText("You can sign in now")).toBeVisible();
   await signIn(other, email);
   await other.getByRole("link", { name: "Products", exact: true }).click();
   await expect(other.getByRole("button", { name: "Find" })).toBeVisible();
