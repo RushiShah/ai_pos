@@ -275,6 +275,50 @@ function StockRules() {
   );
 }
 
+function LoyaltyRules() {
+  const settings = useData("/settings");
+  const action = useAction();
+  const [saved, setSaved] = useState(false);
+  if (settings.error) return <Problem text={settings.error} />;
+  if (!settings.data) return <Loading />;
+  const value = (key: string) =>
+    settings.data.values.find((v: any) => v.key === key && v.scope_type === "tenant")?.value
+    ?? settings.data.definitions.find((d: any) => d.key === key)?.default;
+  const tiers = value("loyalty.tiers").map((t: any) => `${t.name}: ${t.min_spend}: ${t.multiplier}`).join(", ");
+  return (
+    <form className="card" onSubmit={action.submit(async (v, form) => {
+      setSaved(false);
+      const next: Record<string, unknown> = {
+        "loyalty.enabled": form.has("enabled"), "loyalty.earn_rate": v.rate.trim(),
+        "loyalty.point_value": v.value.trim(), "loyalty.referral_points": Number(v.referral),
+        "loyalty.tiers": v.tiers.split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
+          const [name, min_spend = "0", multiplier = "1"] = s.split(":").map((part) => part.trim());
+          return { name, min_spend, multiplier };
+        }),
+      };
+      for (const [key, wanted] of Object.entries(next)) {
+        if (JSON.stringify(wanted) !== JSON.stringify(value(key)))
+          await api(`/settings/${key}`, { method: "PUT", body: { value: wanted } });
+      }
+      await settings.reload();
+      setSaved(true);
+    })}>
+      <h2>Loyalty</h2>
+      <label className="check"><input type="checkbox" name="enabled" defaultChecked={value("loyalty.enabled")} />
+        Customers earn points</label>
+      <Field label="Points per unit spent" name="rate" inputMode="decimal" defaultValue={value("loyalty.earn_rate")} />
+      <Field label="Value of one point" name="value" inputMode="decimal" defaultValue={value("loyalty.point_value")} />
+      <Field label="Referral bonus points" name="referral" type="number" min={0}
+        defaultValue={value("loyalty.referral_points")} />
+      <Field label="Tiers" name="tiers" defaultValue={tiers}
+        hint="Name: spend in a year: earning multiplier. For example Gold: 1000: 2" />
+      {action.error && <Problem text={action.error} />}
+      {saved && <Notice text={t("common.saved")} />}
+      <button disabled={action.busy}>Save loyalty rules</button>
+    </form>
+  );
+}
+
 export default function Settings() {
   const { can } = useSession();
   return (
@@ -287,6 +331,7 @@ export default function Settings() {
         {can("settings.edit") && <ShiftRules />}
         {can("settings.edit") && <ReturnRules />}
         {can("settings.edit") && <StockRules />}
+        {can("settings.edit") && <LoyaltyRules />}
         {can("security.administer") && <SecurityRules />}
         {(can("tenant.export") || can("tenant.administer")) && <BusinessData />}
       </div>

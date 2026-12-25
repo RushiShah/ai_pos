@@ -15,6 +15,7 @@ from app.catalog.models import BundleComponent, Product
 from app.catalog.schemas import BUNDLES
 from app.core.errors import AppError, not_found
 from app.core.model import now
+from app.customers import service as loyalty
 from app.customers import router as customers
 from app.customers.models import Customer
 from app.settings_ import service as settings
@@ -22,6 +23,7 @@ from app.org.models import Branch, Register, Warehouse
 from app.payments import service as payments
 from app.payments.models import Authorisation
 from app.pos.devices import Till
+from app.promotions import service as promotions
 from app.sales.models import Sale, SaleLine, SaleNote, SalesDocument
 from app.sales.schemas import CustomerRef, SaleIn
 from app.shifts import service as shifts
@@ -66,7 +68,7 @@ def find_customer(db: Session, tenant_id, ref: CustomerRef | None) -> Customer |
     """The buyer named by a till, creating one it added while offline."""
     if ref is None:
         return None
-    found = (ref.id and db.get(Customer, ref.id)) or (ref.phone and customers.by_phone(db, ref.phone))
+    found = (ref.id and loyalty.resolve(db, ref.id)) or (ref.phone and customers.by_phone(db, ref.phone))
     if found or not ref.name.strip():
         return found or None
     row = Customer(tenant_id=tenant_id, name=ref.name.strip(), phone=ref.phone.strip() or None,
@@ -82,9 +84,10 @@ def may(db: Session, tenant_id, user_id, permission: str, scope) -> bool:
         db, Ctx(tenant_id, user_id, None, None), permission, scope)
 
 
-def _discount_percent(data: SaleIn) -> Decimal:
+def _discount_percent(data: SaleIn, offered: Decimal) -> Decimal:
+    """What the cashier gave away by hand, leaving out the business's own offers."""
     gross = sum((line.quantity * line.unit_price for line in data.lines), Decimal(0))
-    given = sum((line.discount for line in data.lines), data.order_discount)
+    given = sum((line.discount for line in data.lines), data.order_discount) - offered
     return given * 100 / gross if gross else Decimal(100 if given else 0)
 
 
@@ -106,7 +109,8 @@ def _honoured(line, lines: list, quoted: list) -> bool:
                and bought <= Decimal(q["quantity"]) for q in quoted)
 
 
-def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, customer, quoted: list) -> set[str]:
+def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, customer, quoted: list,
+           offered: Decimal) -> set[str]:
     flags = set()
     tenant = db.get(Tenant, till.tenant_id)
     if till.revoked:
@@ -123,7 +127,7 @@ def _flags(db: Session, till: Till, data: SaleIn, products: dict, branch_id, cus
     approved = any(may(db, till.tenant_id, who, "sales.approve", scope)
                    for who in (data.cashier_id, data.approved_by))
     limit = settings.get(db, "pos.discount_limit_percent", branch_id=branch_id)
-    if not approved and _discount_percent(data) > limit:
+    if not approved and _discount_percent(data, offered) > limit:
         flags.add("discount_not_permitted")
 
     day = data.sold_at.astimezone(ZoneInfo(db.get(Branch, branch_id).timezone)).date()  # the shop's own calendar
@@ -214,7 +218,8 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
     register = db.get(Register, till.register_id)
     customer = find_customer(db, till.tenant_id, data.customer)
     document, quoted = _quoted(db, data, register.branch_id)
-    flags = _flags(db, till, data, products, register.branch_id, customer, quoted)
+    offered, wrong = promotions.check(db, data, products, register.branch_id, customer)
+    flags = _flags(db, till, data, products, register.branch_id, customer, quoted, offered) | wrong
     if document and not {q["product_id"] for q in document.lines} & {str(i) for i in products}:
         document = None  # a sale with nothing from the quote is not that quote
     elif data.document_id and document is None:
@@ -223,6 +228,10 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
                    for who in (data.cashier_id, data.approved_by))
     counted, holds, problems = _payments(db, data, customer, document, register.branch_id, approved)
     flags |= problems
+    deposit = payments.paid(db, document_id=document.id) if document else Decimal(0)
+    if customer and loyalty.over_limit(db, customer,
+                                       data.totals.payable - deposit - sum((c[1] for c in counted), Decimal(0))):
+        flags.add("credit_limit_exceeded")
     shift = data.shift_id and db.get(Shift, data.shift_id)
     if shift and shift.register_id != till.register_id:
         shift = None
@@ -291,6 +300,9 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
                          sale_id=sale.id, shift_id=sale.shift_id)
     for hold in holds:
         hold.status, hold.sale_id = "used", sale.id
+    promotions.record(db, sale, data)
+    if customer:
+        loyalty.earn(db, sale, customer)
     db.add_all(SaleLine(tenant_id=till.tenant_id, sale_id=sale.id,
                         **line.model_dump(exclude={"choices", "components", "override", "serials"}),
                         components=[c.model_dump(mode="json") for c in line.components]) for line in data.lines)

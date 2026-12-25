@@ -10,6 +10,7 @@ from app.core.errors import AppError
 from app.core.reference import minor_units
 from app.payments.models import Authorisation, GiftCard, Payment, Refund, ValueEntry
 from app.returns.models import Return
+from app.sales.models import Sale
 from app.settings_ import registry, service as settings
 from app.tenants.models import Tenant
 
@@ -98,6 +99,16 @@ def covered_by_sale(db: Session, sale_ids: list) -> dict:
         for id, total in rows:
             covered[id] += sign * total
     return covered
+
+
+def unpaid():
+    """A condition on Sale: money is still owed for it."""
+    def total_of(model, column):
+        return (select(func.coalesce(func.sum(column), 0)).where(model.sale_id == Sale.id)
+                .correlate(Sale).scalar_subquery())
+
+    return Sale.total > (total_of(Payment, Payment.amount) - total_of(Refund, Refund.amount)
+                         + total_of(Return, Return.total))
 
 
 def owed(db: Session, sale) -> Decimal:

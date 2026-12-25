@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Field, Select } from "@/components/ui/Field";
 import { Empty, Notice, Problem } from "@/components/ui/States";
-import { componentsFor, priceFor, type Customer, type Product, type Staff, type TillData } from "@/lib/pos/catalog";
+import { componentsFor, localTime, priceFor, type Customer, type Product, type Staff, type TillData } from "@/lib/pos/catalog";
 import { deviceApi, uuid7 } from "@/lib/pos/device";
 import { releaseHolds } from "@/lib/pos/holds";
+import { applyPromotions } from "@/lib/pos/promotions";
 import * as store from "@/lib/pos/store";
 import type { Tender } from "@/lib/pos/tender";
 import { amount, atLeast, calculate, difference, overLimit, sum, type Options } from "@/lib/pos/totals";
@@ -20,7 +21,7 @@ type Item = { key: string; product_id: string; quantity: string; discount: strin
 type Loaded = { id: string; number: string; valid_until: string; deposit: string; lines: any[] };
 type Basket = {
   items: Item[]; discount: string; customerId?: string; name: string; phone: string; note: string; channel: string;
-  fields: Record<string, string>; document?: Loaded;
+  fields: Record<string, string>; document?: Loaded; coupon?: string;
 };
 type Held = Basket & { key: string; at: string };
 
@@ -90,7 +91,18 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
     });
     const options: Options = { ...data.tax_options, minor_units: places };
     const orderDiscount = amount(basket.discount || "0", places) ?? "0";
-    return { lines, options, orderDiscount, totals: calculate(lines, options, orderDiscount) };
+    // offers come on top of whatever the cashier gave by hand
+    const codes = basket.coupon?.trim() ? [basket.coupon.trim()] : [];
+    const offers = applyPromotions(
+      lines.map((l) => ({ ...l, category_id: products.get(l.product_id)!.category_id })), data.promotions ?? [],
+      { at: at.toISOString(), ...localTime(data, at), branch_id: data.branch.id, channel: basket.channel,
+        customer_group: customer?.price_group ?? null, codes, minor_units: places, rounding: options.rounding });
+    const sold = lines.map((l, n) => {
+      const mine = offers.filter((o) => o.line === n).map((o) => o.amount);
+      return mine.length ? { ...l, discount: sum([l.discount, ...mine], places) } : l;
+    });
+    return { lines: sold, byHand: lines, offers, codes, options, orderDiscount,
+      totals: calculate(sold, options, orderDiscount) };
   };
   let priced: ReturnType<typeof price> | undefined;
   let problem = "";
@@ -109,7 +121,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
   // an approval covers exactly what the manager saw
   const seen = JSON.stringify([basket.items, basket.discount]);
   const needsApproval = !cashier.can_discount && !!priced && (priced.lines.some((l) => l.override) ||
-    overLimit(priced.lines, priced.orderDiscount, data.discount_limit_percent ?? 0));
+    overLimit(priced.byHand, priced.orderDiscount, data.discount_limit_percent ?? 0));
   const approvedBy = approval?.of === seen ? approval.by : undefined;
   const deposit = basket.document?.deposit ?? "0";
   const methods = data.payment_methods ?? [{ key: "cash", name: "Cash", needs_reference: false }];
@@ -168,6 +180,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
     id: uuid7(), number: `${data.branch.code}-${data.register.code}-${data.device.number}-${String(count).padStart(5, "0")}`,
     cashier_id: cashier.id, approved_by: approvedBy ?? null, sold_at: at.toISOString(), currency,
     lines: sold.lines, options: sold.options, order_discount: sold.orderDiscount,
+    ...(sold.offers.length ? { promotions: sold.offers, coupon_codes: sold.codes } : {}),
     totals: { net: sold.totals.net, taxes: sold.totals.taxes, total: sold.totals.total, payable: sold.totals.payable },
     tendered, payments, ...(shiftId ? { shift_id: shiftId } : {}), note: basket.note, channel: basket.channel,
     customer: buyer(), fields: Object.fromEntries(Object.entries(basket.fields).filter(([, v]) => v.trim())),
@@ -178,6 +191,10 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
   const complete = async (tender: Tender, balance: string) => {
     // leaving money owed needs someone who may approve it
     if (!atLeast("0", balance) && !cashier.can_discount && !approvedBy) return setAsking(true);
+    const owing = Number(customer?.owed ?? 0) + Number(balance);
+    if (!atLeast("0", balance) && customer?.credit_limit != null && owing > Number(customer.credit_limit)) {
+      throw new Error(`${customer.name} may owe at most ${currency} ${customer.credit_limit}.`);
+    }
     const at = new Date();
     const sold = price(at);
     const fields = Object.fromEntries(Object.entries(basket.fields).filter(([, v]) => v.trim()));
@@ -299,6 +316,13 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 const card = await deviceApi(device.token, "/pos/gift-cards", { ...payment, cashier_id: cashier.id });
                 return `Gift card ${card.code} holds ${currency} ${card.balance}`;
               } })}>Sell gift card</button>}
+            {customer && data.loyalty && Number(customer.points) > 0 && <button type="button" className="secondary"
+              onClick={() => online(async () => {
+                const left = await deviceApi(device.token, `/pos/customers/${customer.id}/redeem`,
+                  { id: uuid7(), points: Number(customer.points), cashier_id: cashier.id });
+                setNotice(`${customer.name} now has ${currency} ${left.credit} credit`);
+                await sync();
+              })}>Turn points into credit</button>}
             {customer && methods.some((m) => m.key === "credit") && <button type="button" className="secondary"
               onClick={() => setTaking({ title: `Top up ${customer.name}`, send: async (payment) => {
                 const credit = await deviceApi(device.token, `/pos/customers/${customer.id}/topup`,
@@ -343,6 +367,8 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
         {basket.items.length > 0 && <>
           <Field label="Discount on the whole sale" inputMode="decimal" value={basket.discount}
             onChange={(e) => setBasket({ ...basket, discount: e.target.value })} />
+          {data.promotions?.some((p) => p.code) && <Field label="Coupon code" maxLength={40} value={basket.coupon ?? ""}
+            onChange={(e) => setBasket({ ...basket, coupon: e.target.value })} />}
           {data.sale_fields?.map((field) => (
             <Field key={field} label={field} maxLength={200} value={basket.fields[field] ?? ""}
               onChange={(e) => setBasket({ ...basket, fields: { ...basket.fields, [field]: e.target.value } })} />
@@ -361,6 +387,8 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 </button>
               ))}
               {customer?.tax_exempt && <p>This customer is tax exempt.</p>}
+              {customer && Number(customer.owed ?? 0) > 0 && <p>Already owes {currency} {customer.owed}</p>}
+              {customer && data.loyalty && <p>{customer.points} loyalty points</p>}
               <Select label="Order type" options={CHANNELS} value={basket.channel}
                 onChange={(e) => setBasket({ ...basket, channel: e.target.value })} />
               <Field label="Note" maxLength={500} value={basket.note}
@@ -370,6 +398,8 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
           {problem && <Problem text={problem} />}
           {priced && (
             <dl className="totals">
+              {priced.offers.map((o, n) => <div key={n}><dt>{o.name}: {priced!.lines[o.line].name}</dt>
+                <dd>-{o.amount}</dd></div>)}
               <dt>Before tax</dt><dd>{priced.totals.net}</dd>
               {Object.entries(priced.totals.taxes).map(([tax, value]) => <div key={tax}><dt>{tax}</dt><dd>{value}</dd></div>)}
               {Number(priced.totals.rounding) !== 0 && <div><dt>Rounding</dt><dd>{priced.totals.rounding}</dd></div>}

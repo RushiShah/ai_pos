@@ -13,6 +13,7 @@ from app.core import ratelimit
 from app.core.db import session_scope
 from app.core.errors import AppError, not_found
 from app.core.types import Money, Quantity
+from app.customers import service as loyalty
 from app.customers.models import Customer
 from app.payments import service as payments
 from app.payments.models import Authorisation, Payment, Refund
@@ -246,6 +247,7 @@ def take_back(data: ReturnIn, till: devices.Till = Depends(devices.identify)):
             db.flush()
             service.give_value(db, till.tenant_id, sale, r.method, r.amount, refund.id)
         db.flush()
+        loyalty.take_back(db, sale, row.id)
         audit.record(db, tenant_id=till.tenant_id, actor_id=data.cashier_id, action="sale.return",
                      entity_type="sale", entity_id=sale.id,
                      after={"number": number, "total": str(value), "approved_by": approver, "reason": data.reason})

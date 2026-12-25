@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.catalog.models import Product
 from app.core.errors import AppError
 from app.core.model import now
+from app.customers import service as loyalty
 from app.core.reference import minor_units
 from app.org.models import Warehouse
 from app.payments import service as payments
@@ -178,8 +179,9 @@ def give_value(db: Session, tenant_id, sale: Sale, method: str, amount: Decimal,
     if method == "credit":
         if sale.customer_id is None:
             raise AppError(422, "validation_error", "Credit needs a named customer on the sale")
-        payments.lock(db, sale.customer_id)
-        payments.add_value(db, tenant_id, sale.customer_id, amount, refund_id)
+        account = loyalty.resolve(db, sale.customer_id).id
+        payments.lock(db, account)
+        payments.add_value(db, tenant_id, account, amount, refund_id)
         return
     if method != "gift_card":
         return

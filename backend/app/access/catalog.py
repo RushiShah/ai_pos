@@ -36,6 +36,7 @@ for _name, _actions in {
     "suppliers": CRUD,
     "purchasing": (*CRUD, "approve", "export"),
     "customers": (*CRUD, "export"),
+    "promotions": CRUD,
     "employees": CRUD,
     "expenses": (*CRUD, "approve", "export"),
     "reports": ("view", "export"),
@@ -60,9 +61,9 @@ _SITE = "branches:view warehouses:view registers:view devices:view"
 _TEMPLATES = {
     "Branch Manager": f"{_SITE} registers:create,edit devices:create,edit users:view,create,edit,administer roles:view "
                       "approvals:* settings:view taxes:view costs:view products:* sales:* payments:* shifts:* inventory:* "
-                      "suppliers:view purchasing:view,create,approve customers:* employees:* expenses:* reports:*",
+                      "suppliers:view purchasing:view,create,approve customers:* promotions:* employees:* expenses:* reports:*",
     "Store Manager": f"{_SITE} approvals:* products:view,create,edit sales:* payments:* shifts:* inventory:* "
-                     "customers:* reports:view taxes:view",
+                     "customers:* promotions:* reports:view taxes:view",
     "Cashier": "taxes:view registers:view products:view sales:view,create payments:view,create shifts:view,create "
                "customers:view,create,edit",
     "Sales Associate": "taxes:view products:view sales:view,create customers:view,create,edit inventory:view",

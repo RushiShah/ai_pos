@@ -8,7 +8,7 @@ export type Options = {
 type Q = [bigint, bigint]; // numerator, positive denominator
 const ZERO: Q = [BigInt(0), BigInt(1)];
 const gcd = (a: bigint, b: bigint): bigint => (b ? gcd(b, a % b) : a < 0 ? -a : a);
-const q = (n: bigint, d: bigint): Q => {
+export const q = (n: bigint, d: bigint): Q => {
   const g = gcd(n, d) || BigInt(1);
   return d < 0 ? [-n / g, -d / g] : [n / g, d / g];
 };
@@ -18,15 +18,15 @@ export function parse(text: string): Q {
   const [, sign, whole, part = ""] = match;
   return q(BigInt(`${sign}${whole || "0"}${part}`), BigInt(10) ** BigInt(part.length));
 }
-const add = (a: Q, b: Q) => q(a[0] * b[1] + b[0] * a[1], a[1] * b[1]);
-const sub = (a: Q, b: Q) => add(a, [-b[0], b[1]]);
-const mul = (a: Q, b: Q) => q(a[0] * b[0], a[1] * b[1]);
-const div = (a: Q, b: Q) => q(a[0] * b[1], a[1] * b[0]);
+export const add = (a: Q, b: Q) => q(a[0] * b[1] + b[0] * a[1], a[1] * b[1]);
+export const sub = (a: Q, b: Q) => add(a, [-b[0], b[1]]);
+export const mul = (a: Q, b: Q) => q(a[0] * b[0], a[1] * b[1]);
+export const div = (a: Q, b: Q) => q(a[0] * b[1], a[1] * b[0]);
 export const compare = (a: Q, b: Q) => Number(a[0] * b[1] > b[0] * a[1]) - Number(a[0] * b[1] < b[0] * a[1]);
 const totalOf = (values: Q[]) => values.reduce(add, ZERO);
 
 /** Round a non-negative fraction to a whole number. */
-function whole([n, d]: Q, mode: "half_up" | "half_even" | "down"): bigint {
+export function whole([n, d]: Q, mode: "half_up" | "half_even" | "down"): bigint {
   const down = n / d;
   const twice = (n - down * d) * BigInt(2);
   if (mode === "down" || twice < d) return down;
@@ -52,7 +52,7 @@ function fractions(components: Component[]): [string, Q][] {
 }
 
 /** Split an amount in proportion to the weights so the parts add up exactly. */
-function share(amount: Q, weights: Q[], unit: Q): Q[] {
+export function share(amount: Q, weights: Q[], unit: Q): Q[] {
   const total = totalOf(weights);
   if (!total[0]) return weights.map(() => ZERO);
   const exact = weights.map((w) => div(mul(amount, w), total));

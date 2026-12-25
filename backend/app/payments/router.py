@@ -12,7 +12,7 @@ from app.access import service as access
 from app.auth.deps import CurrentCtx, Db
 from app.core.db import session_scope
 from app.core.errors import AppError, not_found
-from app.customers.models import Customer
+from app.customers import service as loyalty
 from app.org.models import Register
 from app.payments import service
 from app.payments.models import Authorisation, GiftCard, Payment, Refund
@@ -82,7 +82,7 @@ def authorise(data: Authorise, till: devices.Till = Depends(devices.identify)):
                     card = service.card_by_code(db, data.code)
                     account = card and card.id
                 else:
-                    customer = data.customer_id and db.get(Customer, data.customer_id)
+                    customer = data.customer_id and loyalty.resolve(db, data.customer_id)
                     account = customer and customer.id
                 if account:
                     service.lock(db, account)  # two tills, one balance
@@ -170,8 +170,10 @@ def top_up(id: UUID, data: TillReceived, till: devices.Till = Depends(devices.id
     with session_scope(till.tenant_id) as db:
         register = till_guard(db, till, data.cashier_id)
         service.lock(db, data.id)
-        if db.get(Customer, id) is None:
+        found = loyalty.resolve(db, id)
+        if found is None:
             raise not_found()
+        id = found.id
         if not db.scalar(select(Payment.id).where(Payment.id == data.id)):
             check_method(db, register.branch_id, data.method)
             service.receive(db, till.tenant_id, id=data.id, method=data.method, amount=data.amount,

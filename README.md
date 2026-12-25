@@ -75,6 +75,17 @@ reference, and each method's fee in percent. A sale can be split between methods
 - To exchange, put the new goods in the basket, then open **Returns** and use the refund towards it.
 - A product can be marked as not returnable. Cancelling an order with a deposit refunds it.
 
+## Customers, loyalty and offers
+
+- **Customers** hold contacts, addresses, birthday, price group, credit limit, marketing consent, notes and feedback,
+  and their purchase history. *Find duplicates* merges records without rewriting past sales.
+- **Loyalty** (Settings): points per unit spent, the value of a point, tiers by yearly spend, a referral bonus.
+  Points are turned into store credit, on the till or in the back office, and taken back when goods are returned.
+- **Promotions**: percent or amount off, buy some get some, a set for one price, with product, category, branch,
+  channel, group, day, time, quantity and value conditions, coupon codes and usage limits. Offers work offline,
+  each is named on the sale, and the server checks them.
+- **Campaigns** send a message (simulated) to customers who agreed to that channel.
+
 ## Inventory
 
 **Stock** shows on hand, reserved by orders, available and incoming for each warehouse, with reorder points and

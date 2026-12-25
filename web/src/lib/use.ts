@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "./api";
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "The server could not be reached. Try again.");
@@ -8,13 +8,17 @@ const message = (e: unknown) => (e instanceof ApiError ? e.message : "The server
 export function useData<T = any>(path: string | null) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
+  const latest = useRef(0);
   const reload = useCallback(async () => {
     if (!path) return;
+    const mine = ++latest.current; // a slower, older reply must not overwrite a newer one
     try {
-      setData(await api<T>(path));
+      const next = await api<T>(path);
+      if (mine !== latest.current) return;
+      setData(next);
       setError(undefined);
     } catch (e) {
-      setError(message(e));
+      if (mine === latest.current) setError(message(e));
     }
   }, [path]);
   useEffect(() => {

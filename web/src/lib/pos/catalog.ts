@@ -1,4 +1,5 @@
 /** What the till cached, and the same price and tax choice the server makes. */
+import type { Context, Promotion } from "./promotions";
 import { atLeast, compare, parse, type Component, type Options } from "./totals";
 
 export type Part = { product_id: string; quantity: string; group: string | null };
@@ -10,6 +11,7 @@ export type Verifier = { salt: string; hash: string; iterations: number };
 export type Staff = { id: string; name: string; can_discount: boolean; can_refund?: boolean; verifier: Verifier };
 export type Customer = {
   id: string; name: string; phone: string | null; price_group: string | null; tax_exempt: boolean;
+  owed?: string; points?: string; credit_limit?: string | null;
 };
 export type Method = { key: string; name: string; needs_reference: boolean };
 export type TillData = {
@@ -30,6 +32,8 @@ export type TillData = {
   tax_options: Omit<Options, "minor_units">;
   staff: Staff[];
   payment_methods: Method[];
+  promotions?: Promotion[];
+  loyalty?: boolean;
   customers: Customer[];
   discount_limit_percent: number;
   sale_fields: string[];
@@ -66,4 +70,13 @@ export function componentsFor(data: TillData, categoryId: string | null, at: Dat
   }).format(at);
   return category.rates.filter((r) => r.effective_from <= day)
     .sort((a, b) => a.effective_from.localeCompare(b.effective_from)).at(-1)?.components ?? [];
+}
+
+/** When a sale happens, on the branch's own clock, as offers are written. */
+export function localTime(data: TillData, at: Date): Pick<Context, "weekday" | "time"> {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: data.tenant.timezone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(at).map((p) => [p.type, p.value]));
+  return { weekday: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday),
+    time: `${parts.hour}:${parts.minute}` };
 }

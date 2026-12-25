@@ -48,6 +48,14 @@ class CustomerRef(BaseModel):
     phone: str = Field("", max_length=50)
 
 
+class AppliedPromotion(BaseModel):
+    """An offer the till applied; its amount is already part of the line's discount."""
+    id: UUID
+    line: int = Field(ge=0, lt=500)
+    name: Name
+    amount: Money = Field(gt=0)
+
+
 class PaymentIn(BaseModel):
     id: UUID
     method: Name
@@ -76,3 +84,5 @@ class SaleIn(BaseModel):
     order_type: str = Field("", max_length=50)
     channel: Literal["in_store", "online", "delivery", "phone", "other"] = "in_store"
     shift_id: UUID | None = None
+    promotions: list[AppliedPromotion] = Field([], max_length=2000)
+    coupon_codes: list[Annotated[str, Field(max_length=40)]] = Field([], max_length=10)

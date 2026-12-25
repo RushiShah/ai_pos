@@ -18,7 +18,6 @@ from app.payments.models import Payment, Refund
 from app.payments.router import Received, TillReceived, till_guard
 from app.pos import devices
 from app.providers import registry
-from app.returns.models import Return
 from app.returns.service import history
 from app.sales import ingest
 from app.sales.models import Invoice, Sale, SaleNote
@@ -65,15 +64,6 @@ def _get(db, ctx, id: UUID, permission: str = "sales.view") -> Sale:
     return sale
 
 
-def _unpaid():
-    def total_of(model, column):
-        return (select(func.coalesce(func.sum(column), 0)).where(model.sale_id == Sale.id)
-                .correlate(Sale).scalar_subquery())
-
-    return Sale.total > (total_of(Payment, Payment.amount) - total_of(Refund, Refund.amount)
-                         + total_of(Return, Return.total))
-
-
 @router.get("/sales")
 def sales(ctx: CurrentCtx, db: Db, flagged: bool = False, unpaid: bool = False):
     allowed = access.allowed_ids(db, ctx, "sales.view", "branch")
@@ -87,7 +77,7 @@ def sales(ctx: CurrentCtx, db: Db, flagged: bool = False, unpaid: bool = False):
         resolved = exists().where(SaleNote.sale_id == Sale.id, SaleNote.kind == "resolved")
         query = query.where((func.cardinality(Sale.flags) > 0) | conflicted, ~resolved)
     if unpaid:
-        query = query.where(_unpaid())
+        query = query.where(payments.unpaid())
     rows = db.scalars(query.order_by(Sale.sold_at.desc()).limit(500)).all()
     covered = payments.covered_by_sale(db, [s.id for s in rows])
     return [_summary(db, s, covered[s.id]) for s in rows]
@@ -101,6 +91,7 @@ def one(id: UUID, ctx: CurrentCtx, db: Db):
     invoice = db.scalar(select(Invoice).where(Invoice.sale_id == id))
     return {**_summary(db, sale), "lines": data["lines"], "totals": data["totals"], "tendered": data["tendered"],
             "buyer": data["customer"], "note": data["note"], "fields": data.get("fields", {}),
+            "promotions": data.get("promotions", []),
             "invoice": invoice and invoice.number, "invoice_text": invoice and invoice.text,
             "payments": [{"method": p.method, "amount": payments.money(db, sale.tenant_id, p.amount),
                           "reference": p.reference, "at": p.created_at}
@@ -134,6 +125,7 @@ def _paid_lines(db, sale: Sale) -> list[str]:
 def receipt_text(db, sale: Sale) -> str:
     data, tenant = sale.payload, db.get(Tenant, sale.tenant_id)
     lines = [f"{line['quantity']} x {line['name']} @ {line['unit_price']}" for line in data["lines"]]
+    lines += [f"{p['name']}: -{p['amount']}" for p in data.get("promotions", [])]
     taxes = [f"{name}: {value}" for name, value in data["totals"]["taxes"].items()]
     return "\n".join(filter(None, [
         tenant.branding.get("receipt_header") or tenant.name, f"Receipt {sale.number}", *(f"{k}: {v}" for k, v in data.get("fields", {}).items()), *lines, *taxes,
@@ -203,7 +195,7 @@ def balances(till: devices.Till = Depends(devices.identify)):
         if till.revoked:
             raise AppError(401, "device_revoked", "This till has been switched off by an administrator")
         branch_id = db.get(Register, till.register_id).branch_id
-        rows = db.scalars(select(Sale).where(Sale.branch_id == branch_id, _unpaid())
+        rows = db.scalars(select(Sale).where(Sale.branch_id == branch_id, payments.unpaid())
                           .order_by(Sale.sold_at.desc()).limit(200))
         return [_summary(db, s) for s in rows]
 

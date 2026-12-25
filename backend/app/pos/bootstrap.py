@@ -12,10 +12,12 @@ from app.catalog import service as catalog
 from app.catalog.models import Category, PriceEntry, PriceList, Product
 from app.core.context import Ctx
 from app.core.reference import minor_units
+from app.customers import service as loyalty
 from app.customers.models import Customer
 from app.payments import service as payments
 from app.org.models import Branch, Device, Register
 from app.pos.devices import Till
+from app.promotions import service as promotions
 from app.settings_ import registry, service as settings
 from app.shifts import service as shifts
 from app.tax import service as tax
@@ -60,6 +62,7 @@ def build(db: Session, till: Till) -> dict:
         return settings.get(db, key, branch_id=branch.id)
 
     shift = shifts.current(db, register.id)
+    owed = loyalty.owed_by_customer(db)
     return jsonable_encoder({
         "tenant": {"name": tenant.name, "currency": tenant.currency, "locale": tenant.locale, "timezone": branch.timezone,
                    "minor_units": minor_units(tenant.currency), "branding": tenant.branding},
@@ -83,9 +86,15 @@ def build(db: Session, till: Till) -> dict:
         "blind_count": value("pos.blind_count"),
         "staff": staff,
         "customers": [{"id": c.id, "name": c.name, "phone": c.phone, "price_group": c.price_group,
-                       "tax_exempt": c.tax_exempt}
+                       "tax_exempt": c.tax_exempt,
+                       "owed": payments.money(db, till.tenant_id, owed.get(c.id, 0)),
+                       "points": loyalty.plain(loyalty.points(db, c.id)) if value("loyalty.enabled") else "0",
+                       "credit_limit": None if c.credit_limit is None else payments.money(db, till.tenant_id,
+                                                                                          c.credit_limit)}
                       for c in db.scalars(select(Customer).where(Customer.archived_at.is_(None))
                                           .order_by(Customer.created_at.desc()).limit(CACHED_CUSTOMERS))],
+        "promotions": promotions.for_till(db, branch.id),
+        "loyalty": value("loyalty.enabled"),
         "discount_limit_percent": value("pos.discount_limit_percent"),
         "sale_fields": value("pos.sale_fields"),
         "orders_enabled": value("sales.orders_enabled"),

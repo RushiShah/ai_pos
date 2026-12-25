@@ -26,6 +26,9 @@ export function Receipt({ data, device, sale, cashier, sync, onNew }: {
             {sale.lines.map((line: any, i: number) => (
               <tr key={i}><td>{line.quantity} × {line.name}</td><td>{sale.lineTotals[i].gross}</td></tr>
             ))}
+            {(sale.promotions ?? []).map((p: any, i: number) => (
+              <tr key={`offer-${i}`}><td>Includes {p.name}</td><td>-{p.amount}</td></tr>
+            ))}
             {Object.entries(sale.totals.taxes).map(([name, value]) => (
               <tr key={name}><td>{name}</td><td>{String(value)}</td></tr>
             ))}
