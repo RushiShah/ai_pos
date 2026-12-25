@@ -62,8 +62,10 @@ test("a table orders, the kitchen cooks it and the till takes the money", async 
   await dialog.getByRole("button", { name: /Open|Load/ }).first().click();
   await expect(page.getByRole("button", { name: "Pay (F9)" })).toBeEnabled();
   await page.getByRole("button", { name: "Pay (F9)" }).click();
+  // wait for the upload itself: the badge can still read "all sent" before the sale is queued
+  const uploaded = page.waitForResponse((r) => r.url().endsWith("/api/v1/pos/sales") && r.ok());
   await dialog.getByRole("button", { name: "Complete sale" }).click();
-  await expect(page.getByText("Online · all sent")).toBeVisible();
+  await uploaded;
 
   await signIn(page, owner);
   await nav("Sales");

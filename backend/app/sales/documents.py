@@ -253,9 +253,10 @@ def invoice(id: UUID, buyer: Buyer, ctx: CurrentCtx, db: Db):
     if existing:
         return {"number": existing.number, "text": existing.text}
     number = f"INV-{sequence:06d}"
+    label = settings.get(db, "tax.number_label")
     seller = [entity.name, *(" ".join(r.values()) for r in entity.tax_registrations)]
-    to = [buyer.name, buyer.address, buyer.tax_number]
-    text = "\n".join(filter(None, [f"Invoice {number}", "From:", *seller, "To:", *to, "",
+    to = [buyer.name, buyer.address, buyer.tax_number and f"{label}: {buyer.tax_number}"]
+    text = "\n".join(filter(None, [f"{settings.get(db, 'invoice.title')} {number}", "From:", *seller, "To:", *to, "",
                                    receipt_text(db, sale)]))
     db.add(Invoice(tenant_id=ctx.tenant_id, legal_entity_id=entity.id, sequence=sequence, number=number,
                    sale_id=id, buyer=buyer.model_dump(), text=text))

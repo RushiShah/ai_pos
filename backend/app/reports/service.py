@@ -45,9 +45,17 @@ class Query:
     then: str = ""  # a second grouping
     dim: str = ""  # drill-down: only facts where this dimension has this value
     value: str = ""
+    loaded: dict | None = None  # shared by queries in one request, so a period is read once
 
     def facts(self, with_costs=False) -> list[dict]:
-        rows = facts.load(self.db, self.ctx.tenant_id, self.start, self.end, self.branches)
+        key = (self.start, self.end, None if self.branches is None else frozenset(self.branches))
+        rows = None if self.loaded is None else self.loaded.get(key)
+        if rows is None:
+            rows = facts.load(self.db, self.ctx.tenant_id, self.start, self.end, self.branches)
+            if self.loaded is not None:
+                self.loaded[key] = rows
+        if self.loaded is not None:
+            rows = [dict(f) for f in rows]  # costs are written into the rows
         if self.dim:
             rows = [f for f in rows if f.get(self.dim) == self.value]
         return costs.add(self.db, rows) if with_costs else rows

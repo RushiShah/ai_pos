@@ -51,7 +51,11 @@ def line_values(db: Session, sale: Sale) -> list[Decimal]:
             minor_units=options["minor_units"], order_discount=Decimal(data.get("order_discount", "0"))).lines]
     except ValueError:
         raise AppError(422, "validation_error", "This sale's figures do not add up. Refund it by hand.") from None
-    return share(sale.total, grosses, Decimal(1).scaleb(-options["minor_units"]))
+    return shares(sale, grosses)
+
+
+def shares(sale: Sale, grosses: list[Decimal]) -> list[Decimal]:
+    return share(sale.total, grosses, Decimal(1).scaleb(-sale.payload["options"]["minor_units"]))
 
 
 def returned_so_far(db: Session, sale_id: UUID) -> dict[int, Decimal]:

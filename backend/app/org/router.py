@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 
+from app.subscriptions import service as subscriptions
 from app.access import service as access
 from app.audit import service as audit
 from app.auth.deps import CurrentCtx, Db
@@ -94,6 +95,8 @@ def add_routes(res: Resource) -> None:
                                                                          scope.type) or set()):
                 raise not_found()
             raise AppError(403, "forbidden", "You do not have permission to do this")
+        if res.model in (Branch, Register):
+            subscriptions.require_room(db, ctx.tenant_id, res.path)
         if res.model is Branch and values["timezone"] is None:
             values["timezone"] = db.get(Tenant, ctx.tenant_id).timezone
         row = res.model(tenant_id=ctx.tenant_id, **values)

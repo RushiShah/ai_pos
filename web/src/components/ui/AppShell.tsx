@@ -6,6 +6,7 @@ import { api, ApiError, setCsrf } from "@/lib/api";
 import { t, type Key } from "@/lib/i18n";
 import { applyTheme } from "@/lib/theme";
 import { Loading, Problem } from "./States";
+import { LanguagePicker } from "../Language";
 
 type Session = {
   user: { id: string; name: string; email: string };
@@ -23,7 +24,10 @@ export const useSession = () => useContext(SessionContext)!;
 
 const NAV: [string, Key, string?, string?][] = [
   ["/", "nav.home"],
+  ["/notifications", "nav.notifications"],
+  ["/assistant", "nav.assistant", "reports.view"],
   ["/sales", "nav.sales", "sales.view"],
+  ["/orders", "nav.orders", "sales.view"],
   ["/restaurant", "nav.restaurant", "sales.view", "restaurant"],
   ["/kitchen", "nav.kitchen", "kitchen.view", "restaurant"],
   ["/appointments", "nav.appointments", "sales.view", "salon"],
@@ -48,7 +52,9 @@ const NAV: [string, Key, string?, string?][] = [
   ["/roles", "nav.roles", "roles.view"],
   ["/approvals", "nav.approvals", "approvals.view"],
   ["/settings", "nav.settings", "settings.view"],
+  ["/integrations", "nav.integrations", "settings.view"],
   ["/modules", "nav.modules", "modules.view"],
+  ["/billing", "nav.billing", "tenant.view"],
   ["/audit", "nav.audit", "audit.view"],
   ["/account/security", "nav.security"],
 ];
@@ -59,6 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session>();
   const [failed, setFailed] = useState("");
   const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
 
   const load = async () => {
     try {
@@ -90,6 +97,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     void load();
   }, []);
   useEffect(() => setOpen(false), [path]);
+  // looked at again on every page change; a missed count is not worth an error on screen
+  const signedIn = session?.user.id;
+  useEffect(() => {
+    if (signedIn) api("/notifications/unread").then((r) => setUnread(r.count), () => {});
+  }, [signedIn, path]);
 
   if (failed) return <Problem text={failed} />;
   if (!session) return <Loading />;
@@ -117,7 +129,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             {NAV.filter(([, , permission, module]) => (!permission || session.can(permission))
               && (!module || session.modules.has(module))).map(([href, key]) => (
               <li key={href}>
-                <Link href={href} aria-current={path === href ? "page" : undefined}>{t(key)}</Link>
+                <Link href={href} aria-current={path === href ? "page" : undefined}>
+                  {t(key)}{href === "/notifications" && unread > 0 ? ` (${unread})` : ""}
+                </Link>
               </li>
             ))}
           </ul>
@@ -125,6 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main id="content">
           <div className="topbar">
             <span>{session.user.name}</span>
+            <LanguagePicker />
             <button type="button" className="secondary" onClick={signOut}>{t("nav.signOut")}</button>
           </div>
           {children}

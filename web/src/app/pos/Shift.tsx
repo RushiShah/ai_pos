@@ -10,6 +10,7 @@ import type { OpenShift } from "@/lib/pos/shift";
 import * as store from "@/lib/pos/store";
 import { amount, atLeast } from "@/lib/pos/totals";
 import type { Device } from "./Enrol";
+import { tr } from "@/lib/i18n";
 
 const KINDS: [string, string][] = [
   ["paid_out", "Paid out (an expense)"], ["paid_in", "Paid in"], ["out", "Cash removed to safe or bank"],
@@ -32,11 +33,11 @@ export function OpenDrawer({ data, cashier, onOpened }:
         await store.enqueue({ id: shift.id, kind: "shift_open", body: { ...shift, cashier_id: cashier.id } });
         await onOpened(shift);
       }}>
-        <h2>Open a shift</h2>
+        <h2>{tr("Open a shift")}</h2>
         <p>Count the cash in the drawer before the first sale.</p>
-        <Field label="Opening float" inputMode="decimal" value={value} autoFocus required
+        <Field label={tr("Opening float")} inputMode="decimal" value={value} autoFocus required
           onChange={(e) => setValue(e.target.value)} />
-        <button disabled={!typed || busy}>Open shift</button>
+        <button disabled={!typed || busy}>{tr("Open shift")}</button>
       </form>
     </main>
   );

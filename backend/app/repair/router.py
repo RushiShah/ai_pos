@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.notify import service as notify
 from app.auth.deps import CurrentCtx, Db
 from app.auth.schemas import Name
 from app.catalog import pricing
@@ -20,7 +21,6 @@ from app.customers.models import Customer
 from app.modules import billing, common
 from app.modules.router import requires_module
 from app.payments import service as payments
-from app.providers import registry
 from app.repair.models import RepairEvent, RepairJob
 from app.sales.models import SalesDocument
 from app.tenants.models import Tenant
@@ -105,10 +105,11 @@ def _event(db: Session, ctx: Ctx, job: RepairJob, status: str, note: str = "") -
     common.record(db, ctx, f"repair.{status}", "repair_job", job.id, note=note)
 
 
-def _tell(db: Session, job: RepairJob, message: str) -> None:
+def _tell(db: Session, job: RepairJob, key: str, **values) -> None:
     phone = db.get(Customer, job.customer_id).phone
     if phone:
-        registry.sms().send(phone, f"{db.get(Tenant, job.tenant_id).name}, job {job.number}: {message}")
+        notify.customer(db, job.tenant_id, key, phone=phone, business=db.get(Tenant, job.tenant_id).name,
+                        number=job.number, **values)
 
 
 @router.post("", status_code=201)
@@ -187,7 +188,7 @@ def estimate(id: UUID, data: Estimate, ctx: CurrentCtx, db: Db):
     job.lines, job.diagnosis = lines, data.diagnosis
     if not approved or _total(job) > before:
         _event(db, ctx, job, "awaiting_approval", data.diagnosis)
-        _tell(db, job, f"the estimate is {payments.money(db, job.tenant_id, _total(job))}. Reply to approve.")
+        _tell(db, job, "repair.estimate", total=payments.money(db, job.tenant_id, _total(job)))
     db.flush()
     return _show(db, job)
 
@@ -205,7 +206,7 @@ def move(id: UUID, data: Move, ctx: CurrentCtx, db: Db):
             job.document_id = billing.raise_bill(
                 db, ctx.tenant_id, ctx.user_id, job.branch_id, lines, customer_id=job.customer_id,
                 salesperson_id=job.technician_id, note=f"{job.number} {job.device}").id
-        _tell(db, job, f"your {job.device} is ready to collect.")
+        _tell(db, job, "repair.ready", device=job.device)
     if data.status == "collected" and job.status == "ready":
         if billing.state(db, job.document_id) == "billed":
             raise common.conflict("Take payment at the till first")

@@ -59,6 +59,33 @@ function Rules() {
   );
 }
 
+function CountryPack({ done }: { done: () => void }) {
+  const packs = useData<any[]>("/country-packs");
+  const action = useAction();
+  const [chosen, setChosen] = useState("");
+  const [added, setAdded] = useState<number>();
+  if (packs.error) return <Problem text={packs.error} />;
+  if (!packs.data) return <Loading />;
+  const code = chosen || packs.data.find((p) => p.suggested)?.code || packs.data[0].code;
+  const pack = packs.data.find((p) => p.code === code)!;
+  return (
+    <section className="card stack">
+      <h2>Start from a country</h2>
+      <p>{pack.warning}</p>
+      <Select label="Country pack" value={code} onChange={(e) => { setChosen(e.target.value); setAdded(undefined); }}
+        options={packs.data.map((p): [string, string] => [p.code, p.country])} />
+      <p>Adds: {pack.categories.join(", ")}. Invoices are titled “{pack.invoice_title}”, tax numbers are labelled
+        “{pack.number_label}”, and prices {pack.prices_include_tax ? "include" : "do not include"} tax.</p>
+      {action.error && <Problem text={action.error} />}
+      {added !== undefined && <Notice text={`Applied. ${added} tax categories added.`} />}
+      <button type="button" className="secondary" disabled={action.busy} onClick={() => action.run(async () => {
+        setAdded((await api(`/country-packs/${code}/apply`, { method: "POST" })).added);
+        done();
+      })}>Apply this pack</button>
+    </section>
+  );
+}
+
 export default function Taxes() {
   const { can } = useSession();
   const categories = useData<any[]>("/tax-categories");
@@ -85,6 +112,7 @@ export default function Taxes() {
           ) }] : []),
         ]} />
       </section>
+      {can("taxes.edit") && can("settings.edit") && <CountryPack done={() => void categories.reload()} />}
       {can("settings.edit") && can("settings.view") && <Rules />}
       {editing && (
         <FormDialog title={editing.id ? `New rate: ${editing.name}` : "Add tax category"}

@@ -13,6 +13,8 @@ import { Sell } from "./Sell";
 import { StaffPanel } from "./StaffPanel";
 import { OpenDrawer, ShiftPanel } from "./Shift";
 import { Unlock } from "./Unlock";
+import { tr } from "@/lib/i18n";
+import { LanguagePicker } from "@/components/Language";
 
 const REFRESH_MS = 5 * 60_000;
 
@@ -173,12 +175,13 @@ export default function Till() {
         </div>
         <div className="row">
           <span role="status" className={`badge ${online && !waiting ? "good" : "warn"}`}>{status}</span>
-          <button type="button" className="secondary" onClick={() => void sync(true)}>Sync now</button>
-          {cashier && shift && <button type="button" className="secondary" onClick={() => setManaging(true)}>Shift</button>}
+          <LanguagePicker />
+          <button type="button" className="secondary" onClick={() => void sync(true)}>{tr("Sync now")}</button>
+          {cashier && shift && <button type="button" className="secondary" onClick={() => setManaging(true)}>{tr("Shift")}</button>}
           {cashier && !shift && !data.require_shift && <button type="button" className="secondary"
-            onClick={() => setManaging(true)}>Open shift</button>}
+            onClick={() => setManaging(true)}>{tr("Open shift")}</button>}
           {cashier && <button type="button" className="secondary" onClick={() => setClocking(true)}>Clock and tips</button>}
-          {cashier && <button type="button" className="secondary" onClick={() => setCashier(undefined)}>Lock</button>}
+          {cashier && <button type="button" className="secondary" onClick={() => setCashier(undefined)}>{tr("Lock")}</button>}
         </div>
       </header>
       {stop && <Problem text={stop} />}

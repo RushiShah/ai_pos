@@ -42,6 +42,8 @@ export type TillData = {
   /** set when the retail module is on */
   scale?: { weight_prefix: string; price_prefix: string } | null;
   limits: { offline_max_hours: number; offline_max_sales: number };
+  /** the seller's tax numbers, printed on receipts; missing from data saved by an older version */
+  registrations?: string[];
 };
 
 /** Customer group beats branch beats general; then the latest start, the newest list and the biggest quantity break. */

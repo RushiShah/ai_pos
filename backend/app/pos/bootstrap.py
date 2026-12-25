@@ -16,7 +16,7 @@ from app.customers import service as loyalty
 from app.customers.models import Customer
 from app.modules import billing, service as modules
 from app.payments import service as payments
-from app.org.models import Branch, Device, Register
+from app.org.models import Branch, Device, LegalEntity, Register
 from app.pharmacy.router import restrictions
 from app.pos.devices import Till
 from app.promotions import service as promotions
@@ -68,13 +68,12 @@ def build(db: Session, till: Till) -> dict:
 
     shift = shifts.current(db, register.id)
     owed = loyalty.owed_by_customer(db)
-    return jsonable_encoder({
+    rest = jsonable_encoder({
         "tenant": {"name": tenant.name, "currency": tenant.currency, "locale": tenant.locale, "timezone": branch.timezone,
                    "minor_units": minor_units(tenant.currency), "branding": tenant.branding},
         "branch": {"id": branch.id, "name": branch.name, "code": branch.code, "address": branch.address},
         "register": {"id": register.id, "name": register.name, "code": register.code},
         "device": {"id": till.device_id, "number": db.get(Device, till.device_id).number},
-        "products": described,
         "categories": [{"id": c.id, "name": c.name} for c in db.scalars(select(Category).order_by(Category.name))],
         "price_lists": [{"id": p.id, "branch_id": p.branch_id, "starts_at": p.starts_at, "ends_at": p.ends_at,
                          "customer_group": p.customer_group,
@@ -105,7 +104,9 @@ def build(db: Session, till: Till) -> dict:
         "restrictions": restrictions(db) if "pharmacy" in modules.active_keys(db) else [],
         "discount_limit_percent": value("pos.discount_limit_percent"),
         "sale_fields": value("pos.sale_fields"),
+        "registrations": [" ".join(r.values()) for r in db.get(LegalEntity, branch.legal_entity_id).tax_registrations],
         "orders_enabled": value("sales.orders_enabled") or bool(modules.active_keys(db) & billing.BILLING_MODULES),
         "limits": {"offline_max_hours": value("pos.offline_max_hours"),
                    "offline_max_sales": value("pos.offline_max_sales")},
     })
+    return rest | {"products": described}  # already plain, and by far the largest part

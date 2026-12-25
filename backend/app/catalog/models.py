@@ -54,6 +54,7 @@ class Product(TenantMixin, Base):
     track_stock: Mapped[bool]
     unavailable_branch_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), default=list)
     image_type: Mapped[str | None]
+    image_bytes: Mapped[int] = mapped_column(default=0)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

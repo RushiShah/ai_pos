@@ -15,7 +15,7 @@ from app.settings_ import registry, service as settings
 from app.tenants.models import Tenant
 
 NAMES = {"cash": "Cash", "card": "Card", "qr": "QR / UPI", "bank": "Bank transfer", "gift_card": "Gift card",
-         "credit": "Customer credit", "terminal": "Card terminal (simulated)", "exchange": "Exchange"}
+         "credit": "Customer credit", "terminal": "Card terminal (simulated)", "exchange": "Exchange", "online": "Paid online"}
 AUTHORISED = ("terminal", "gift_card", "credit", "exchange")
 
 

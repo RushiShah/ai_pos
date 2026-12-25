@@ -1,0 +1,64 @@
+# A single-server installation. See docs/DEPLOYMENT.md. Put a TLS proxy in front of port 3000.
+name: ai-pos-prod
+
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  environment:
+    APP_ENV: ${APP_ENV:-production}
+    WEB_URL: ${WEB_URL:?set WEB_URL to the public address}
+    DATABASE_URL: postgresql+psycopg://pos_app:${POS_APP_PASSWORD}@postgres:5432/pos
+    OWNER_DATABASE_URL: postgresql+psycopg://pos_owner:${POS_OWNER_PASSWORD}@postgres:5432/pos
+    REDIS_URL: redis://redis:6379/0
+    PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+    TAX_PROVIDER: ${TAX_PROVIDER:-mock}
+  volumes:
+    - files:/data/files
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POS_OWNER_PASSWORD: ${POS_OWNER_PASSWORD:?set POS_OWNER_PASSWORD}
+      POS_APP_PASSWORD: ${POS_APP_PASSWORD:?set POS_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/prod-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+  api:
+    <<: *backend
+    # only the web container can reach this; believe the visitor address it passes on, which the TLS proxy sets
+    command: ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "*", "--workers", "2"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+  jobs:
+    <<: *backend
+    command: ["python", "-m", "app.jobs", "--every", "60"]
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+  web:
+    build: ./web
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  files:

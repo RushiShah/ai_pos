@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.subscriptions import service as subscriptions
 from app.access import service as access
 from app.access.models import RoleAssignment
 from app.audit import service as audit
@@ -54,6 +55,7 @@ def invite(db: Session, ctx: Ctx, data: schemas.Invite) -> tuple[User, str]:
     taken = AppError(409, "email_taken", "An account with this email already exists")
     if db.scalar(select(Identity.user_id).where(Identity.email == data.email)):
         raise taken
+    subscriptions.require_room(db, ctx.tenant_id, "users")
     user = User(id=new_id(), tenant_id=ctx.tenant_id, email=data.email, name=data.name, status="invited")
     db.add(user)
     db.add(Identity(user_id=user.id, tenant_id=ctx.tenant_id, email=data.email))
@@ -69,6 +71,8 @@ def set_active(db: Session, ctx: Ctx, user_id: UUID, active: bool) -> User:
     user = _manageable(db, ctx, user_id)
     before = user.status
     if active:
+        if before == "inactive":
+            subscriptions.require_room(db, ctx.tenant_id, "users")
         identity = db.get(Identity, user_id)
         user.status = "active" if identity.password_hash else "invited"
     else:

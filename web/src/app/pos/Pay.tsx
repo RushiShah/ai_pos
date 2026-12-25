@@ -9,6 +9,7 @@ import { releaseHolds } from "@/lib/pos/holds";
 import * as store from "@/lib/pos/store";
 import { addCash, drop, remaining, settle, type Payment, type Tender } from "@/lib/pos/tender";
 import { amount, atLeast, difference } from "@/lib/pos/totals";
+import { tr } from "@/lib/i18n";
 
 const HELD = ["terminal", "gift_card", "credit"]; // confirmed with the server before the sale
 
@@ -98,7 +99,7 @@ export function Pay({ token, cashierId, customerId, named, owed, deposit, curren
         <div key={p.id} className="row spread line">
           <span>{methods.find((m) => m.key === p.method)?.name ?? p.method} {p.amount}</span>
           <button type="button" className="secondary" aria-label={`Remove ${p.method} ${p.amount}`}
-            onClick={() => void remove(p)}>Remove</button>
+            onClick={() => void remove(p)}>{tr("Remove")}</button>
         </div>
       ))}
       {tender.payments.length > 0 && <p aria-live="polite">Still owed: {left}</p>}
@@ -107,7 +108,7 @@ export function Pay({ token, cashierId, customerId, named, owed, deposit, curren
         if (completes) void complete();
       }}>
         {!covered && <>
-          {methods.length > 1 && <Select label="Payment method" options={methods.map((m) => [m.key, m.name])}
+          {methods.length > 1 && <Select label={tr("Payment method")} options={methods.map((m) => [m.key, m.name])}
             value={method} onChange={(e) => { setMethod(e.target.value); clear(); }} />}
           <Field label={cash ? "Cash received" : "Amount"} inputMode="decimal" value={value} autoFocus
             onFocus={(e) => e.target.select()} onChange={(e) => setEntered(e.target.value)} />
@@ -118,18 +119,18 @@ export function Pay({ token, cashierId, customerId, named, owed, deposit, curren
             <Select label="Simulated result" value={simulate} onChange={(e) => setSimulate(e.target.value)}
               options={[["approve", "Approve"], ["decline", "Decline"], ["timeout", "Reply lost, then approve"]]} />
           </>}
-          {!cash && !HELD.includes(method) && <Field label="Reference" value={reference} maxLength={100}
+          {!cash && !HELD.includes(method) && <Field label={tr("Reference")} value={reference} maxLength={100}
             onChange={(e) => setReference(e.target.value)} />}
           {cash && <p aria-live="polite">Change: {change}</p>}
         </>}
         {error && <Problem text={error} />}
         <div className="row">
-          <button disabled={!completes || busy}>Complete sale</button>
+          <button disabled={!completes || busy}>{tr("Complete sale")}</button>
           {!covered && <button type="button" className="secondary" disabled={!typed || busy}
             onClick={() => void attempt(async () => {
               const next = await add();
               if (next) { setTender(next); clear(); }
-            })}>Add payment</button>}
+            })}>{tr("Add payment")}</button>}
           {!covered && named && <button type="button" className="secondary" disabled={busy}
             onClick={() => void attempt(() => onPay(tender, left))}>Leave {left} to pay later</button>}
         </div>

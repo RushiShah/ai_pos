@@ -147,6 +147,52 @@ group.
 
 Appointment and membership reminders go out when the daily job runs: `.venv\Scripts\python -m app.jobs`.
 
+## Online orders, notifications and other systems
+
+**Online orders.** Add a sales channel, then watch its orders under **Online orders**: stock is reserved, the
+order is picked, then collected, shipped or delivered. A paid order is recorded as a sale on an "Online"
+register. A channel can use a customer group's price list. Cancelling a paid order records the refund.
+
+**Notifications.** Staff are told in the app (and by email if they choose) about new orders, approvals, low
+stock, expiring batches and drawers that do not balance. Customer message wording can be changed, so it can be
+in your customers' language. Every message and its delivery status is listed.
+
+**API and webhooks.** Under **Integrations**, create a key with only the access a system needs; a test key
+reserves nothing and takes no money. Send the key as `Authorization: Bearer <key>`. Endpoints are listed at `/api/v1/docs`
+under `/public`; give orders an `external_id` so a resend is not a second order. Webhooks are signed:
+`X-Signature: t=<time>,v1=<HMAC-SHA256 of "<time>.<body>" with the signing secret>`, retried with growing gaps.
+
+**Keep the jobs process running** so webhooks, message retries, reminders and stock warnings go out:
+
+```powershell
+cd backend; .venv\Scripts\python -m app.jobs --every 60
+```
+
+## Assistant
+
+Ask about sales, margin, stock and customers; every answer names its period and source report and follows the
+asker's permissions. It also forecasts demand, points out unusual refunds, discounts, cash differences and
+stock changes (to look into, not proof of anything), suggests what sells together, and drafts campaign wording,
+messages, descriptions and supplier invoice lines. A price change or purchase order it prepares is previewed and
+happens only when someone allowed to do it approves it.
+
+The language model is **simulated**: it matches question wording to a fixed set of reports. A real provider
+plugs into `backend/app/ai/provider.py`; it is only given the question, never your records.
+
+## Plans, countries and languages
+
+**Plans.** A new business has a 14 day trial, then 7 days of grace. Plans limit branches, users, registers,
+modules, image storage and assistant questions. Reaching a limit or lapsing only stops *adding* things: tills keep
+selling. Charges are **simulated** and the prices are placeholders: set yours in the platform console.
+
+**Countries.** Under **Taxes**, a country pack sets up tax categories, the tax number label, the invoice title and
+whether prices include tax, for India, the United States, the United Kingdom, the UAE, Canada, Australia and
+Kenya. Any other country is set up by hand. Have a local specialist check the rates; government e-invoicing and
+tax filing are not built.
+
+**Languages.** The menu, the till and receipts are available in English, Spanish, French, Hindi and Arabic (right
+to left). Other screens are English. Have a native speaker check the translations.
+
 ## Inventory
 
 **Stock** shows on hand, reserved by orders, available and incoming for each warehouse, with reorder points and
@@ -191,19 +237,35 @@ On Windows, run web commands from a path with an upper-case drive letter (`D:\..
 | Email, SMS | Stored and readable at `/api/v1/dev/outbox` (development only) | Provider account and adapter |
 | Single sign-on | Off. `SSO_MOCK=1` adds a marked button to the sign-in page, a stand-in that signs in any email **without a password** | Identity provider |
 | Card terminal | Approves, declines or loses its reply as you choose on screen | Payment provider account and adapter |
-| Tax filing | Not used yet | Later sub-projects |
+| Subscription charges | Always succeed unless the reference contains "decline" | Payment provider with recurring billing |
+| Delivery partner, shipping carrier | A made-up name and tracking number | Courier account and adapter |
+| Assistant | Matches the question's wording to fixed reports; drafts from patterns | Language model adapter |
+| Weighing scale, door controller | A button on screen | Device integration |
+| Government tax filing | Not built | Accredited provider per country |
 
 ## Before going live
+
+Read [the deployment notes](docs/DEPLOYMENT.md).
 
 - Set real database passwords; the ones in `docker/init.sql` are for development.
 - Run behind a reverse proxy that **overwrites** `X-Forwarded-For`, and set uvicorn `--forwarded-allow-ips`
   to it. Otherwise sign-in rate limits and the IP allow-list see the wrong address.
-- Set the public web address used in emailed links (`WEB_URL` in `backend/app/auth/recovery.py`).
+- Set `WEB_URL` to the public web address used in emailed links.
 
 ## Platform operator
 
+Operator accounts are separate from business accounts and are made on the server:
+
 ```powershell
-.venv\Scripts\python -m app.tenants.cli suspend <tenant-id>
-.venv\Scripts\python -m app.tenants.cli resume <tenant-id>
+cd backend; .venv\Scripts\python -m app.platform.cli admin you@example.com
 ```
 
+Sign in at `/platform` to see businesses and their plan and usage, suspend or resume them, set prices and limits,
+switch features off, check health and read the operator log. The operator sees nothing of a business's records
+unless its owner allows support access, and then only a summary of activity, which is logged for the owner.
+`python -m app.platform.cli purge <tenant-id>` erases a business 30 days after its owner closed it.
+
+## More
+
+[Deployment and operations](docs/DEPLOYMENT.md) · [Security and privacy](docs/SECURITY.md) ·
+[Architecture](docs/ARCHITECTURE.md)

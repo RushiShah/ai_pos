@@ -5,6 +5,7 @@ import { Problem } from "@/components/ui/States";
 import type { Staff, TillData } from "@/lib/pos/catalog";
 import { checkPin } from "@/lib/pos/queue";
 import * as store from "@/lib/pos/store";
+import { tr } from "@/lib/i18n";
 
 const TRIES = 5;
 
@@ -42,11 +43,11 @@ export function Unlock({ data, onUnlock, onForget }:
         target.reset();
         setBusy(false);
       }}>
-        <h2>Unlock the till</h2>
-        <Select label="Cashier" name="cashier" options={data.staff.map((s) => [s.id, s.name])} />
-        <Field label="Till PIN" name="pin" type="password" inputMode="numeric" autoComplete="off" autoFocus required />
+        <h2>{tr("Unlock the till")}</h2>
+        <Select label={tr("Cashier")} name="cashier" options={data.staff.map((s) => [s.id, s.name])} />
+        <Field label={tr("Till PIN")} name="pin" type="password" inputMode="numeric" autoComplete="off" autoFocus required />
         {error && <Problem text={error} />}
-        <button disabled={busy}>Unlock</button>
+        <button disabled={busy}>{tr("Unlock")}</button>
       </form>
       {onForget && (
         <button type="button" className="secondary" onClick={() => {

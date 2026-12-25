@@ -49,8 +49,10 @@ test("shelf labels, a restricted sale at the till and a trade order", async ({ p
   await page.getByLabel("Prescription reference for Codeine").fill("RX-7");
   await checkPage(page);
   await page.getByRole("button", { name: "Pay (F9)" }).click();
+  // wait for the upload itself: the badge can still read "all sent" before the sale is queued
+  const uploaded = page.waitForResponse((r) => r.url().endsWith("/api/v1/pos/sales") && r.ok());
   await dialog.getByRole("button", { name: "Complete sale" }).click();
-  await expect(page.getByText("Online · all sent")).toBeVisible();
+  await uploaded;
 
   await signIn(page, owner);
   await nav("Pharmacy");

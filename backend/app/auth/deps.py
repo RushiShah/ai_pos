@@ -1,3 +1,4 @@
+import os
 import secrets
 from collections.abc import Iterator
 from typing import Annotated
@@ -6,11 +7,13 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.auth import service
+from app.core import ratelimit
 from app.core.context import Ctx
 from app.core.db import session_scope
 from app.core.errors import AppError
 
 COOKIE = "pos_session"
+TENANT_PER_MINUTE = int(os.environ.get("TENANT_REQUESTS_PER_MINUTE", "3000"))
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -31,6 +34,8 @@ def current_session(request: Request):
 
 
 def current_ctx(request: Request, row=Depends(current_session)) -> Ctx:
+    # one busy business must not crowd out the others
+    ratelimit.hit(f"tenant:{row.tenant_id}", TENANT_PER_MINUTE, 60)
     return Ctx(tenant_id=row.tenant_id, user_id=row.user_id, session_id=row.id, ip=client_ip(request))
 
 

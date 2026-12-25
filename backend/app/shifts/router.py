@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import select
 
+from app.notify import service as notify
 from app.access import service as access
 from app.audit import service as audit
 from app.auth.deps import CurrentCtx, Db
@@ -109,6 +110,11 @@ def close_shift(data: Close, till: devices.Till = Depends(devices.identify)):
             service.close(db, shift, by=data.cashier_id, at=data.closed_at, counted=data.counted, note=data.note)
             audit.record(db, tenant_id=till.tenant_id, actor_id=data.cashier_id, action="shift.close",
                          entity_type="shift", entity_id=shift.id, after={"counted": str(data.counted)})
+            difference = service.summary(db, shift)["difference"]
+            if Decimal(difference) != 0:
+                notify.staff(db, till.tenant_id, "shifts.approve", "cash", "Drawer does not balance",
+                             f"A shift closed {difference} away from the expected cash", link="/shifts",
+                             branch_id=shift.branch_id, dedupe=f"shift:{shift.id}")
         elif shift.counted != data.counted:
             raise AppError(409, "already_closed", "This shift was already closed with a different count")
         return {"id": shift.id}

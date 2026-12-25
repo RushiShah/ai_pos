@@ -3,6 +3,7 @@ from dataclasses import asdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.subscriptions import service as subscriptions
 from app.access import service as access
 from app.audit import service as audit
 from app.core.context import Ctx
@@ -37,6 +38,8 @@ def set_active(db: Session, ctx: Ctx, key: str, active: bool) -> None:
         missing = [r for r in module.requires if r not in current]
         if missing:
             raise AppError(409, "missing_dependency", "Activate the required modules first", {"requires": missing})
+        if key not in current:
+            subscriptions.require_room(db, ctx.tenant_id, "modules")
     else:
         dependents = sorted(m.key for m in MODULES.values() if key in m.requires and m.key in current)
         if dependents:

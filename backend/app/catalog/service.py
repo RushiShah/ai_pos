@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.subscriptions import service as subscriptions
 from app.access import service as access
 from app.audit import service as audit
 from app.catalog import schemas
@@ -49,6 +50,19 @@ def get(db: Session, id: UUID) -> Product:
     return row
 
 
+def _json(value):
+    """What jsonable_encoder would do for a product, several times faster: decimals become strings, never floats."""
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return value
+    if isinstance(value, dict):
+        return {k: _json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json(v) for v in value]
+    if isinstance(value, (Decimal, UUID)):
+        return str(value)
+    return jsonable_encoder(value)
+
+
 def describe(db: Session, products: list[Product], with_cost: bool) -> list[dict]:
     ids = [p.id for p in products]
     barcodes, components = {}, {}
@@ -68,7 +82,7 @@ def describe(db: Session, products: list[Product], with_cost: bool) -> list[dict
         if not with_cost:
             del row["cost"]
         # decimals become strings, never floats
-        out.append(jsonable_encoder(row, custom_encoder={Decimal: str}))
+        out.append(_json(row))
     return out
 
 
@@ -178,8 +192,11 @@ def set_image(db: Session, ctx: Ctx, id: UUID, data_url: str) -> None:
         data = b""
     if kind not in MAGIC or not data.startswith(MAGIC[kind]) or len(data) > 2_000_000:
         raise _invalid("Choose a PNG or JPEG under 2 MB")
+    allowed = subscriptions.plan(db, subscriptions.require_current(db, ctx.tenant_id).plan)["limits"]["storage_mb"]
+    if subscriptions.usage(db)["storage_mb"] * 1_000_000 - product.image_bytes + len(data) > allowed * 1_000_000:
+        raise AppError(409, "plan_limit", f"Your plan allows {allowed} MB of images. Upgrade to add more.")
     storage.put(f"{ctx.tenant_id}/products/{product.id}", data)
-    product.image_type = kind
+    product.image_type, product.image_bytes = kind, len(data)
     record(db, ctx, "set_image", id)
 
 

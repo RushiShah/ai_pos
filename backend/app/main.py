@@ -1,6 +1,8 @@
+import logging
 from zoneinfo import available_timezones
 
 from fastapi import APIRouter, FastAPI
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.access import router as access
@@ -11,7 +13,7 @@ from app.auth import sso
 from app.customers import router as customers
 from app.catalog import csvio, pricing
 from app.catalog import router as catalog
-from app.core import errors, reference
+from app.core import errors, hardening, ratelimit, reference
 from app.core.config import settings
 from app.core.db import session_scope
 from app.finance import router as finance
@@ -30,6 +32,13 @@ from app.pharmacy import router as pharmacy
 from app.repair import router as repair
 from app.salon import router as salon
 from app.wholesale import router as wholesale
+from app.ai import router as ai
+from app.integrations import router as integrations
+from app.notify import router as notify
+from app.localization import router as localization
+from app.orders import router as orders
+from app.platform import router as platform
+from app.subscriptions import router as subscriptions
 from app.returns import router as returns
 from app.sales import documents
 from app.sales import router as sales
@@ -49,6 +58,8 @@ def create_app() -> FastAPI:
     registry.check(settings)
     app = FastAPI(title="POS platform", docs_url=f"{API}/docs", openapi_url=f"{API}/openapi.json")
     errors.install(app)
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    app.add_middleware(hardening.Hardening)
 
     health = APIRouter()
 
@@ -58,13 +69,28 @@ def create_app() -> FastAPI:
             db.execute(text("SELECT 1"))
         return {"status": "ok", "database": "ok"}
 
+    @health.get("/ready")
+    def ready():
+        """Whether this instance can serve: for a load balancer. 503 until both answer."""
+        state = {"database": "ok", "redis": "ok"}
+        try:
+            with session_scope() as db:
+                db.execute(text("SELECT 1"))
+        except Exception:
+            state["database"] = "unreachable"
+        try:
+            ratelimit.ping()
+        except Exception:
+            state["redis"] = "unreachable"
+        return JSONResponse(state, status_code=200 if set(state.values()) == {"ok"} else 503)
+
     @health.get("/reference")
     def reference_lists():
         return {"countries": sorted(reference.COUNTRIES), "currencies": sorted(reference.CURRENCIES),
                 "timezones": sorted(available_timezones()), "sso_simulated": sso.enabled()}
 
     app.include_router(health, prefix=API)
-    for module in (auth, access, org, tenants, users, approvals, dev, settings_routes, modules, audit, tax, csvio, pricing, catalog, stock, customers, promotions, pos, sales, documents, payments, shifts, returns, stock_operations, purchasing, staff, finance, reports, restaurant, salon, gym, repair, pharmacy, wholesale):
+    for module in (auth, access, org, tenants, users, approvals, dev, settings_routes, modules, audit, tax, csvio, pricing, catalog, stock, customers, promotions, pos, sales, documents, payments, shifts, returns, stock_operations, purchasing, staff, finance, reports, restaurant, salon, gym, repair, pharmacy, wholesale, orders, notify, integrations, ai, subscriptions, platform, localization):
         app.include_router(module.router, prefix=API)
     app.include_router(auth.account, prefix=API)
     return app

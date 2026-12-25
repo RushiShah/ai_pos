@@ -6,6 +6,7 @@ import type { TillData } from "@/lib/pos/catalog";
 import { deviceApi } from "@/lib/pos/device";
 import { useAction } from "@/lib/use";
 import type { Device } from "./Enrol";
+import { tr } from "@/lib/i18n";
 
 export function Receipt({ data, device, sale, cashier, sync, onNew }: {
   data: TillData; device: Device; sale: any; cashier: string; sync: () => Promise<void>; onNew: () => void;
@@ -15,11 +16,12 @@ export function Receipt({ data, device, sale, cashier, sync, onNew }: {
   const branding = data.tenant.branding ?? {};
   return (
     <main className="auth stack">
-      <p role="status" className="notice no-print">Sale complete. Change: {data.tenant.currency} {sale.change}</p>
-      <section className="card receipt" aria-label="Receipt">
+      <p role="status" className="notice no-print">{tr("Sale complete. Change")}: {data.tenant.currency} {sale.change}</p>
+      <section className="card receipt" aria-label={tr("Receipt")}>
         <h2>{branding.receipt_header || data.tenant.name}</h2>
         <p>{data.branch.name}{Object.values(data.branch.address ?? {}).length > 0 && <><br />{Object.values(data.branch.address).join(", ")}</>}<br />
-          Receipt {sale.number}<br />{new Date(sale.sold_at).toLocaleString(data.tenant.locale)}<br />Served by {cashier}{sale.customer?.name && <><br />Customer: {sale.customer.name}</>}
+          {(data.registrations ?? []).map((r: string) => <span key={r}>{r}<br /></span>)}
+          {tr("Receipt")} {sale.number}<br />{new Date(sale.sold_at).toLocaleString(data.tenant.locale)}<br />{tr("Served by")} {cashier}{sale.customer?.name && <><br />{tr("Customer")}: {sale.customer.name}</>}
           {Object.entries(sale.fields ?? {}).map(([k, v]) => <span key={k}><br />{k}: {String(v)}</span>)}</p>
         <table>
           <tbody>
@@ -32,22 +34,22 @@ export function Receipt({ data, device, sale, cashier, sync, onNew }: {
             {Object.entries(sale.totals.taxes).map(([name, value]) => (
               <tr key={name}><td>{name}</td><td>{String(value)}</td></tr>
             ))}
-            <tr><th scope="row">Total {data.tenant.currency}</th><td><strong>{sale.totals.payable}</strong></td></tr>
-            {Number(sale.deposit) > 0 && <tr><td>Deposit paid</td><td>{sale.deposit}</td></tr>}
+            <tr><th scope="row">{tr("Total")} {data.tenant.currency}</th><td><strong>{sale.totals.payable}</strong></td></tr>
+            {Number(sale.deposit) > 0 && <tr><td>{tr("Deposit paid")}</td><td>{sale.deposit}</td></tr>}
             {sale.payments.map((p: any) => (
               <tr key={p.id}><td>{sale.methods.find((m: any) => m.key === p.method)?.name ?? p.method}
                 {p.reference && ` (${p.reference})`}</td><td>{p.amount}</td></tr>
             ))}
-            {Number(sale.tendered) > 0 && <><tr><td>Cash received</td><td>{sale.tendered}</td></tr>
-              <tr><td>Change</td><td>{sale.change}</td></tr></>}
-            {Number(sale.balance) > 0 && <tr><th scope="row">Balance due</th><td><strong>{sale.balance}</strong></td></tr>}
+            {Number(sale.tendered) > 0 && <><tr><td>{tr("Cash received")}</td><td>{sale.tendered}</td></tr>
+              <tr><td>{tr("Change")}</td><td>{sale.change}</td></tr></>}
+            {Number(sale.balance) > 0 && <tr><th scope="row">{tr("Balance due")}</th><td><strong>{sale.balance}</strong></td></tr>}
           </tbody>
         </table>
         {branding.receipt_footer && <p>{branding.receipt_footer}</p>}
       </section>
       <div className="row no-print">
-        <button type="button" autoFocus onClick={onNew}>New sale</button>
-        <button type="button" className="secondary" onClick={() => print()}>Print</button>
+        <button type="button" autoFocus onClick={onNew}>{tr("New sale")}</button>
+        <button type="button" className="secondary" onClick={() => print()}>{tr("Print")}</button>
       </div>
       <form className="card no-print" onSubmit={action.submit(async (v) => {
         setSent(false);
@@ -55,11 +57,11 @@ export function Receipt({ data, device, sale, cashier, sync, onNew }: {
         await deviceApi(device.token, `/pos/sales/${sale.id}/receipt`, v);
         setSent(true);
       })}>
-        <Select label="Send by" name="channel" options={[["email", "Email"], ["sms", "SMS"], ["whatsapp", "WhatsApp"]]} />
-        <Field label="Email or phone number" name="to" required />
+        <Select label={tr("Send by")} name="channel" options={[["email", "Email"], ["sms", "SMS"], ["whatsapp", "WhatsApp"]]} />
+        <Field label={tr("Email or phone number")} name="to" required />
         {action.error && <Problem text={action.error} />}
         {sent && <Notice text="Receipt sent (simulated)" />}
-        <button className="secondary" disabled={action.busy}>Send receipt</button>
+        <button className="secondary" disabled={action.busy}>{tr("Send receipt")}</button>
       </form>
     </main>
   );

@@ -14,8 +14,8 @@ Requirements: [requirements.md](../requirements.md). Each stage is built on a br
 | 6 Industry modules (PRD §16) | 6A restaurant | merged |
 | | 6B appointments, memberships, repairs | merged |
 | | 6C retail, pharmacy, wholesale | merged |
-| 7 Omnichannel, notifications, API and webhooks (PRD §17, §23, §25) | | |
-| 8 AI (PRD §19, mock provider) | | |
-| 9 Subscriptions, platform admin, country packs (PRD §24, §22), hardening (§27) | | |
+| 7 Omnichannel, notifications, API and webhooks (PRD §17, §23, §25) | | merged |
+| 8 AI (PRD §19, mock provider) | | merged |
+| 9 Subscriptions, platform admin, country packs (PRD §24, §22), hardening (§27) | | merged |
 
 When all pieces are merged: ask the user for the GitHub URL, then push (use the push-to-github skill).

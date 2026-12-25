@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.notify import service as notify
 from app.access import service as access
 from app.auth.deps import CurrentCtx, Db
 from app.auth.schemas import Name
@@ -25,7 +26,6 @@ from app.modules import billing, common
 from app.modules.router import requires_module
 from app.payments import service as payments
 from app.org.models import Branch
-from app.providers import registry
 from app.returns.models import Return, ReturnLine
 from app.sales.models import Sale, SaleLine, SalesDocument
 from app.salon.models import Appointment, PackagePlan, Resource, ServiceProfile
@@ -345,8 +345,8 @@ def remind(db: Session, tenant_id: UUID) -> int:
         phone = db.get(Customer, a.customer_id).phone
         if phone:
             local = a.starts_at.astimezone(ZoneInfo(db.get(Branch, a.branch_id).timezone))
-            registry.sms().send(phone, f"{db.get(Tenant, tenant_id).name}: {db.get(Product, a.product_id).name} "
-                                       f"on {local:%d %b at %H:%M}")
+            notify.customer(db, tenant_id, "appointment.reminder", phone=phone, business=db.get(Tenant, tenant_id).name,
+                            service=db.get(Product, a.product_id).name, when=f"{local:%d %b at %H:%M}")
             a.reminded_at = now()
             sent += 1
     return sent

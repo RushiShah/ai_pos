@@ -28,7 +28,9 @@ test("expenses, accounts, journal, reports with drill-down and the dashboard", a
   await page.getByLabel("Scan or search (F2)").fill("111");
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Pay (F9)" }).click();
+  const uploaded = page.waitForResponse((r) => r.url().endsWith("/api/v1/pos/sales") && r.ok());
   await dialog.getByRole("button", { name: "Complete sale" }).click();
+  await uploaded;
   await expect(page.getByText("Online · all sent")).toBeVisible();
 
   await signIn(page, owner);

@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.notify import service as notify
 from app.access import service as access
 from app.auth.deps import CurrentCtx, Db
 from app.auth.schemas import Name
@@ -24,7 +25,6 @@ from app.modules import billing, common
 from app.modules.router import requires_module
 from app.org.models import Branch
 from app.payments import service as payments
-from app.providers import registry
 from app.sales.models import SalesDocument
 
 router = APIRouter(prefix="/gym", tags=["memberships"], dependencies=[requires_module("gym")])
@@ -342,7 +342,7 @@ def remind(db: Session, tenant_id: UUID, today: date) -> int:
             _bill_period(db, tenant_id, previous.cashier_id, m, last.ends + timedelta(days=1))
         phone = db.get(Customer, m.customer_id).phone
         if phone:
-            registry.sms().send(phone, f"Your {plan.name} membership ends on {last.ends:%d %b}. "
-                                       + ("Your renewal is ready to pay." if m.auto_renew else "Ask us to renew."))
+            notify.customer(db, tenant_id, "membership.ending", phone=phone, plan=plan.name, date=f"{last.ends:%d %b}",
+                            action="Your renewal is ready to pay." if m.auto_renew else "Ask us to renew.")
             sent += 1
     return sent

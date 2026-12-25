@@ -38,7 +38,9 @@ test("return, exchange, and give a deposit back", async ({ page }) => {
     await scan("111");
     await scan("111");
     await page.getByRole("button", { name: "Pay (F9)" }).click();
+    const uploaded = page.waitForResponse((r) => r.url().endsWith("/api/v1/pos/sales") && r.ok());
     await dialog.getByRole("button", { name: "Complete sale" }).click();
+    await uploaded;
     const number = (await receipt.innerText()).match(/Receipt (\S+)/)![1];
     await expect(page.getByText("Online · all sent")).toBeVisible();
     await page.getByRole("button", { name: "New sale" }).click();

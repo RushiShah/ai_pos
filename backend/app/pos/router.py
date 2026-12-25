@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.access import service as access
@@ -61,4 +62,4 @@ def get_bootstrap(till: devices.Till = Depends(devices.identify)):
     if till.revoked:
         raise AppError(401, "device_revoked", "This till has been switched off by an administrator")
     with session_scope(till.tenant_id) as db:
-        return bootstrap.build(db, till)
+        return JSONResponse(bootstrap.build(db, till))  # already plain: do not walk it all again

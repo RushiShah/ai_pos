@@ -1,3 +1,5 @@
+import { DICTIONARIES } from "./languages";
+
 /** English messages. Add a language by adding a dictionary with the same keys. */
 const en = {
   "app.name": "POS platform",
@@ -24,6 +26,10 @@ const en = {
   "nav.home": "Home",
   "nav.products": "Products",
   "nav.sales": "Sales",
+  "nav.orders": "Online orders",
+  "nav.notifications": "Notifications",
+  "nav.assistant": "Assistant",
+  "nav.integrations": "Integrations",
   "nav.customers": "Customers",
   "nav.shifts": "Shifts",
   "nav.promotions": "Promotions",
@@ -48,6 +54,7 @@ const en = {
   "nav.approvals": "Approvals",
   "nav.settings": "Settings",
   "nav.modules": "Modules",
+  "nav.billing": "Plan and billing",
   "nav.audit": "Audit log",
   "nav.security": "My security",
   "nav.signOut": "Sign out",
@@ -79,5 +86,18 @@ const en = {
 export type Key = keyof typeof en;
 
 export function t(key: Key, params: Record<string, string | number> = {}): string {
-  return (en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`));
+  return (DICTIONARIES[current]?.[key] ?? en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`));
+}
+
+let current = "en";
+
+/** The language of this device. Screens are redrawn by LanguageRoot after it changes. */
+export function setLanguage(code: string) {
+  current = code;
+}
+export const language = () => current;
+
+/** A till or receipt phrase in the current language; the English itself where there is no translation. */
+export function tr(english: string): string {
+  return DICTIONARIES[current]?.[english] ?? english;
 }

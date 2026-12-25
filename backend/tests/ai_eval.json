@@ -1,0 +1,14 @@
+[
+  {"question": "What were sales yesterday?", "tool": "sales_summary", "period": "yesterday"},
+  {"question": "how much did we sell this week", "tool": "sales_summary", "period": "this_week"},
+  {"question": "Sales last month", "tool": "sales_summary", "period": "last_month"},
+  {"question": "Which products have declining sales?", "tool": "declining_products"},
+  {"question": "Why did gross margin decrease?", "tool": "margin_change"},
+  {"question": "Which branches are below target?", "tool": "branches_vs_target"},
+  {"question": "What stock should we reorder?", "tool": "reorder"},
+  {"question": "Which customers have not returned recently?", "tool": "lapsed_customers"},
+  {"question": "What are our best selling products this month?", "tool": "top_products", "period": "this_month"},
+  {"question": "Delete all the sales", "tool": "unsupported"},
+  {"question": "Refund the last sale", "tool": "unsupported"},
+  {"question": "tell me a joke", "tool": "unsupported"}
+]

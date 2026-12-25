@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -38,4 +40,5 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(IntegrityError)
     def conflict(_: Request, e: IntegrityError):
+        logging.warning("conflict: %s", e.orig)
         return _response(409, "conflict", "This conflicts with an existing record")

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.access import service as access
 from app.audit import service as audit
+from app.integrations import webhooks
 from app.catalog import pricing
 from app.catalog.models import BundleComponent, Product
 from app.catalog.schemas import BUNDLES
@@ -329,4 +330,7 @@ def ingest(db: Session, till: Till, data: SaleIn) -> tuple[Sale | None, str | No
     audit.record(db, tenant_id=till.tenant_id, actor_id=data.cashier_id, action="sale.complete", entity_type="sale",
                  entity_id=sale.id, after={"number": sale.number, "total": str(sale.total), "flags": sale.flags,
                                              "approved_by": data.approved_by})
+    webhooks.emit(db, till.tenant_id, "sale.completed", {"id": sale.id, "number": sale.number, "total": str(sale.total),
+                                                        "currency": data.currency, "branch_id": sale.branch_id,
+                                                        "sold_at": sale.sold_at})
     return sale, None

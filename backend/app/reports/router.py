@@ -132,8 +132,8 @@ def one(key: str, start: date, end: date, ctx: CurrentCtx, db: Db, group: str = 
     return shown
 
 
-def _figures(db, ctx, start: date, end: date, branches, sees: set) -> dict:
-    q = service.Query(db, ctx, start, end, branches)
+def _figures(db, ctx, start: date, end: date, branches, sees: set, loaded: dict) -> dict:
+    q = service.Query(db, ctx, start, end, branches, loaded=loaded)
     rows = q.facts(with_costs="profit" in sees)
     add = lambda key: sum((f[key] for f in rows), Decimal(0))  # noqa: E731
     count = len({f["sale_id"] for f in rows if f["kind"] == "sale"})
@@ -174,14 +174,16 @@ def dashboard(start: date, end: date, ctx: CurrentCtx, db: Db, branch_id: UUID |
             sees.add(tag)
         except AppError:
             pass
-    now_, before = (_figures(db, ctx, *span, branches, sees) for span in ((start, end), service.previous(start, end)))
+    loaded: dict = {}
+    now_, before = (_figures(db, ctx, *span, branches, sees, loaded)
+                    for span in ((start, end), service.previous(start, end)))
     days = (end - start).days + 1
     target = Decimal(settings.get(db, "reports.daily_sales_target")) * days
     kpis = [{"key": k, "label": label, "report": report, "definition": definition,
              "value": show(db, ctx.tenant_id, kind, now_[k]), "previous": show(db, ctx.tenant_id, kind, before[k]),
              "target": show(db, ctx.tenant_id, kind, target) if k == "net_sales" and target else None}
             for k, (label, kind, report, definition) in KPIS.items() if k in now_]
-    q = service.Query(db, ctx, start, end, branches)
+    q = service.Query(db, ctx, start, end, branches, loaded=loaded)
     by_day = service.sales(q)["rows"]
     q.group = "product"
     top = service.sales(q)["rows"][:5]

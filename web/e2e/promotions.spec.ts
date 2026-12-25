@@ -62,7 +62,9 @@ test("an offer and a coupon on the till, loyalty points and the customer record"
   await page.getByRole("button", { name: /Use Asha/ }).click();
   await checkPage(page);
   await page.getByRole("button", { name: "Pay (F9)" }).click();
+  const uploaded = page.waitForResponse((r) => r.url().endsWith("/api/v1/pos/sales") && r.ok());
   await dialog.getByRole("button", { name: "Complete sale" }).click();
+  await uploaded;
   await expect(page.getByRole("region", { name: "Receipt" })).toContainText("Voucher");
   await expect(page.getByText("Online · all sent")).toBeVisible();
 

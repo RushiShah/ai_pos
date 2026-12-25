@@ -14,5 +14,10 @@ jobs:
         working-directory: backend
       - run: .venv/bin/python -m pytest -q
         working-directory: backend
+      # known vulnerabilities in what we depend on
+      - run: .venv/bin/python -m pip install pip-audit && .venv/bin/pip-audit --skip-editable
+        working-directory: backend
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: web
       - run: npm ci && npm test && npm run typecheck && npm run build && npx playwright install --with-deps chromium && npm run e2e
         working-directory: web

@@ -51,6 +51,8 @@ test("book an appointment, sign up a member and take in a repair", async ({ page
   await checkPage(page);
 
   await nav("Repairs");
+  // the page before also has a Customer list, so wait for this one
+  await expect(page.getByRole("heading", { name: "Repairs", level: 1 })).toBeVisible();
   await page.getByLabel("Customer").selectOption({ label: "Asha · 0700000001" });
   await page.getByLabel("Device or equipment").fill("Phone X");
   await page.getByLabel("Problem reported").fill("Cracked screen");

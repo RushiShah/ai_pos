@@ -8,6 +8,7 @@ from app.access import catalog, service as access
 from app.approvals.models import Approval
 from app.audit import service as audit
 from app.auth import service as auth
+from app.notify import service as notify
 from app.core import ratelimit
 from app.core.context import Ctx
 from app.core.errors import AppError, not_found
@@ -36,6 +37,8 @@ def request(db: Session, ctx: Ctx, action: str, permission: str, scope: access.S
     db.add(approval)
     db.flush()
     _record(db, ctx, approval, "request", ctx.user_id)
+    notify.staff(db, ctx.tenant_id, "approvals.approve", "approval", "Approval waiting", f"Someone asks to {action}",
+                 link="/approvals", branch_id=scope.id if scope and scope.type == "branch" else None, but=ctx.user_id)
     return approval
 
 

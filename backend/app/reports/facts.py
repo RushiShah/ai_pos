@@ -26,7 +26,7 @@ def _lines(sale: Sale) -> list[tuple]:
         lines = calculate(data["lines"], inclusive=options["inclusive"], rounding=options["rounding"],
                           level=options["level"], minor_units=options["minor_units"],
                           order_discount=Decimal(data.get("order_discount", "0"))).lines
-        totals = returns.line_values(None, sale)
+        totals = returns.shares(sale, [line.gross for line in lines])
     except Exception:  # a flagged sale whose figures do not add up is still money taken
         first = (Decimal(data["lines"][0]["quantity"]), sale.total, ZERO, sale.total, ZERO, sale.total)
         return [first] + [(Decimal(l["quantity"]), ZERO, ZERO, ZERO, ZERO, ZERO) for l in data["lines"][1:]]
@@ -44,11 +44,13 @@ def load(db: Session, tenant_id, start: date, end: date, branches: set | None) -
     """One fact per sale line sold, and one per line returned, on local days start to end."""
     low, high = finance.span(db, tenant_id, start, end)
     zones = {b.id: ZoneInfo(b.timezone) for b in db.scalars(select(Branch))}
-    products = {p.id: p for p in db.scalars(select(Product))}
+    # two columns, not whole products: a large catalogue would otherwise dominate every report
+    products = {id: (category, brand) for id, category, brand in
+                db.execute(select(Product.id, Product.category_id, Product.brand_id))}
 
     def dimensions(sale: Sale, raw: dict, at) -> dict:
         local = at.astimezone(zones[sale.branch_id])
-        product = products.get(UUID(raw["product_id"]))
+        category, brand = products.get(UUID(raw["product_id"]), (None, None))
         day = local.date()
         return {
             "day": day.isoformat(), "week": f"{day.isocalendar().year}-W{day.isocalendar().week:02d}",
@@ -56,8 +58,7 @@ def load(db: Session, tenant_id, start: date, end: date, branches: set | None) -
             "register": str(sale.register_id), "cashier": str(sale.cashier_id),
             "seller": sale.payload.get("salesperson_id") or str(sale.cashier_id),
             "channel": sale.payload.get("channel", "in_store"), "product": raw["product_id"],
-            "category": str(product.category_id) if product and product.category_id else "",
-            "brand": str(product.brand_id) if product and product.brand_id else "",
+            "category": str(category or ""), "brand": str(brand or ""),
             "customer": str(sale.customer_id or ""), "sale_id": str(sale.id), "name": raw["name"],
         }
 

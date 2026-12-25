@@ -4,7 +4,7 @@ import uuid
 from sqlalchemy import text
 
 PUBLIC = {
-    "/health", "/reference", "/dev/outbox", "/auth/signup", "/auth/login", "/auth/accept-invite",
+    "/health", "/ready", "/reference", "/platform/login", "/dev/outbox", "/auth/signup", "/auth/login", "/auth/accept-invite",
     "/pos/bootstrap", "/pos/sales", "/pos/cancellations", "/pos/documents",
     "/pos/authorisations", "/pos/authorisations/{id}", "/pos/authorisations/{id}/reverse", "/pos/gift-cards",
     "/pos/gift-cards/{code}", "/pos/customers/{id}/topup", "/pos/customers/{id}/redeem", "/pos/attendance", "/pos/tips", "/pos/balances", "/pos/sales/{id}/payments",

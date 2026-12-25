@@ -1,3 +1,5 @@
+import os
+
 from sqlalchemy import select
 
 from app.audit import service as audit
@@ -8,7 +10,7 @@ from app.core.db import session_scope, set_tenant
 from app.providers import registry
 from app.users.models import User
 
-WEB_URL = "http://localhost:3000"
+WEB_URL = os.environ.get("WEB_URL", "http://localhost:3000").rstrip("/")
 
 
 def forgot(email: str, ip) -> None:

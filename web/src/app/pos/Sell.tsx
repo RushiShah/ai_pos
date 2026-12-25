@@ -17,6 +17,7 @@ import { Pay } from "./Pay";
 import type { Device } from "./Enrol";
 import { Receipt } from "./Receipt";
 import { Returns } from "./Returns";
+import { tr } from "@/lib/i18n";
 
 /** `price` is set only when the cashier changed it. */
 type Item = { key: string; product_id: string; quantity: string; discount: string; choices: string[]; price?: string; serials?: string; quoted?: string;
@@ -297,18 +298,18 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
           else if (wanted && !found.length) setError(`Nothing matches “${code}”`);
         }}>
           <div className="field">
-            <label htmlFor="till-search">Scan or search (F2)</label>
+            <label htmlFor="till-search">{tr("Scan or search (F2)")}</label>
             <input id="till-search" ref={search} value={text} autoComplete="off"
               onChange={(e) => { setText(e.target.value); setError(""); }} />
           </div>
         </form>
         {error && <Problem text={error} />}
         {notice && <Notice text={notice} />}
-        {!wanted && !category && quick.length > 0 && <div className="tiles" role="group" aria-label="Quick keys">
+        {!wanted && !category && quick.length > 0 && <div className="tiles" role="group" aria-label={tr("Quick keys")}>
           {quick.map(tile)}
         </div>}
         {data.categories.length > 0 && (
-          <div className="row" role="group" aria-label="Categories">
+          <div className="row" role="group" aria-label={tr("Categories")}>
             {[{ id: "", name: "All" }, ...data.categories].map((c) => (
               <button key={c.id} type="button" className={category === c.id ? undefined : "secondary"}
                 aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>{c.name}</button>
@@ -316,24 +317,24 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
           </div>
         )}
         {found.length ? (
-          <div className="tiles" role="group" aria-label="All products">{found.slice(0, 60).map(tile)}</div>
+          <div className="tiles" role="group" aria-label={tr("All products")}>{found.slice(0, 60).map(tile)}</div>
         ) : <Empty text="No products" />}
       </section>
 
-      <section className="card stack" aria-label="Basket">
+      <section className="card stack" aria-label={tr("Basket")}>
         <div className="row spread">
           <h2>Basket{basket.document && ` · ${basket.document.number}`}</h2>
           <span className="row">
             <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={() => online(async () =>
-              setDocuments(await deviceApi(device.token, "/pos/documents")))}>Quotes and orders</button>
+              setDocuments(await deviceApi(device.token, "/pos/documents")))}>{tr("Quotes and orders")}</button>
             <button type="button" className="secondary" disabled={basket.items.length > 0} onClick={() => online(async () =>
-              setBalances(await deviceApi(device.token, "/pos/balances")))}>Unpaid sales</button>
-            <button type="button" className="secondary" onClick={() => setReturning(true)}>Returns</button>
+              setBalances(await deviceApi(device.token, "/pos/balances")))}>{tr("Unpaid sales")}</button>
+            <button type="button" className="secondary" onClick={() => setReturning(true)}>{tr("Returns")}</button>
             {methods.some((m) => m.key === "gift_card") && <button type="button" className="secondary"
               onClick={() => setTaking({ title: "Sell a gift card", send: async (payment) => {
                 const card = await deviceApi(device.token, "/pos/gift-cards", { ...payment, cashier_id: cashier.id });
                 return `Gift card ${card.code} holds ${currency} ${card.balance}`;
-              } })}>Sell gift card</button>}
+              } })}>{tr("Sell gift card")}</button>}
             {customer && data.loyalty && Number(customer.points) > 0 && <button type="button" className="secondary"
               onClick={() => online(async () => {
                 const left = await deviceApi(device.token, `/pos/customers/${customer.id}/redeem`,
@@ -346,7 +347,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 const credit = await deviceApi(device.token, `/pos/customers/${customer.id}/topup`,
                   { ...payment, cashier_id: cashier.id });
                 return `${customer.name} now has ${currency} ${credit.balance} credit`;
-              } })}>Top up credit</button>}
+              } })}>{tr("Top up credit")}</button>}
           </span>
         </div>
         {!basket.items.length && <Empty text="Scan or tap a product to start" />}
@@ -359,9 +360,9 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 <span>{priced?.totals.lines[index].gross}</span>
               </div>
               <div className="row end">
-                <Field label="Quantity" aria-label={`Quantity of ${name}`} inputMode="decimal" value={item.quantity}
+                <Field label={tr("Quantity")} aria-label={`Quantity of ${name}`} inputMode="decimal" value={item.quantity}
                   onChange={(e) => change(item.key, { quantity: e.target.value })} />
-                {editing.includes(item.key) && <Field label="Price" aria-label={`Price of ${name}`} inputMode="decimal"
+                {editing.includes(item.key) && <Field label={tr("Price")} aria-label={`Price of ${name}`} inputMode="decimal"
                   value={item.price ?? ""} placeholder={priced?.lines[index].unit_price}
                   onChange={(e) => change(item.key, { price: e.target.value || undefined })} />}
                 {products.get(item.product_id)!.tracking === "serial" && <Field label="Serial numbers"
@@ -370,17 +371,17 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 {data.scale && <button type="button" className="secondary" aria-label={`Read the scale for ${name}`}
                   onClick={() => change(item.key, { quantity: (0.1 + Math.random() * 1.9).toFixed(3) })}>
                   Scale (simulated)</button>}
-                <Field label="Discount" aria-label={`Discount on ${name}`} inputMode="decimal"
+                <Field label={tr("Discount")} aria-label={`Discount on ${name}`} inputMode="decimal"
                   value={item.discount} onChange={(e) => change(item.key, { discount: e.target.value })} />
                 {!editing.includes(item.key) && <button type="button" className="secondary"
-                  aria-label={`Change price of ${name}`} onClick={() => setEditing([...editing, item.key])}>Price</button>}
+                  aria-label={`Change price of ${name}`} onClick={() => setEditing([...editing, item.key])}>{tr("Price")}</button>}
                 <button type="button" className="secondary" aria-label={`Remove ${name}`}
                   onClick={() => {
                     const items = basket.items.filter((i) => i.key !== item.key);
                     // an emptied basket starts again, dropping any quote and customer
                     if (items.length) setBasket({ ...basket, items });
                     else reset();
-                  }}>Remove</button>
+                  }}>{tr("Remove")}</button>
               </div>
               {rules.has(item.product_id) && <div className="row end">
                 <label className="row"><input type="checkbox" checked={!!item.checked}
@@ -407,9 +408,9 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
           <details>
             <summary>Customer and notes{customer && `: ${customer.name}`}</summary>
             <div className="stack">
-              <Field label="Customer name" maxLength={200} value={basket.name}
+              <Field label={tr("Customer name")} maxLength={200} value={basket.name}
                 onChange={(e) => setBasket({ ...basket, customerId: undefined, name: e.target.value })} />
-              <Field label="Customer phone" maxLength={50} value={basket.phone}
+              <Field label={tr("Customer phone")} maxLength={50} value={basket.phone}
                 onChange={(e) => setBasket({ ...basket, customerId: undefined, phone: e.target.value })} />
               {matches.map((c) => (
                 <button key={c.id} type="button" className="secondary" onClick={() =>
@@ -426,7 +427,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
                 onChange={(e) => setBasket({ ...basket, seller: e.target.value || undefined })} />
               <Select label="Order type" options={CHANNELS} value={basket.channel}
                 onChange={(e) => setBasket({ ...basket, channel: e.target.value })} />
-              <Field label="Note" maxLength={500} value={basket.note}
+              <Field label={tr("Note")} maxLength={500} value={basket.note}
                 onChange={(e) => setBasket({ ...basket, note: e.target.value })} />
             </div>
           </details>
@@ -436,23 +437,23 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
             <dl className="totals">
               {priced.offers.map((o, n) => <div key={n}><dt>{o.name}: {priced!.lines[o.line].name}</dt>
                 <dd>-{o.amount}</dd></div>)}
-              <dt>Before tax</dt><dd>{priced.totals.net}</dd>
+              <dt>{tr("Before tax")}</dt><dd>{priced.totals.net}</dd>
               {Object.entries(priced.totals.taxes).map(([tax, value]) => <div key={tax}><dt>{tax}</dt><dd>{value}</dd></div>)}
-              {Number(priced.totals.rounding) !== 0 && <div><dt>Rounding</dt><dd>{priced.totals.rounding}</dd></div>}
-              <div className="grand"><dt>To pay</dt><dd>{currency} {priced.totals.payable}</dd></div>
+              {Number(priced.totals.rounding) !== 0 && <div><dt>{tr("Rounding")}</dt><dd>{priced.totals.rounding}</dd></div>}
+              <div className="grand"><dt>{tr("To pay")}</dt><dd>{currency} {priced.totals.payable}</dd></div>
             </dl>
           )}
           {needsApproval && <p role="status">{approvedBy ? "Approved by a manager" : "A manager must approve this"}</p>}
           <div className="row">
-            <button type="button" disabled={!ready} onClick={pay}>Pay (F9)</button>
+            <button type="button" disabled={!ready} onClick={pay}>{tr("Pay (F9)")}</button>
             <button type="button" className="secondary" onClick={async () => {
               await saveHeld([...held, { ...basket, key: uuid7(), at: new Date().toISOString() }]);
               reset();
-            }}>Hold</button>
-            <button type="button" className="secondary" disabled={!ready || saving} onClick={() => saveDocument("quote")}>Save as quote</button>
+            }}>{tr("Hold")}</button>
+            <button type="button" className="secondary" disabled={!ready || saving} onClick={() => saveDocument("quote")}>{tr("Save as quote")}</button>
             {data.orders_enabled && <button type="button" className="secondary" disabled={!ready || saving}
-              onClick={() => saveDocument("order")}>Save as order</button>}
-            <button type="button" className="secondary" onClick={() => setDialog("cancel")}>Cancel basket</button>
+              onClick={() => saveDocument("order")}>{tr("Save as order")}</button>}
+            <button type="button" className="secondary" onClick={() => setDialog("cancel")}>{tr("Cancel basket")}</button>
           </div>
         </>}
         {held.map((h) => (
@@ -464,7 +465,7 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
               setBasket({ ...EMPTY, ...rest, items: rest.items.filter((i) => products.has(i.product_id)) });
               setEditing(rest.items.filter((i) => i.price !== undefined).map((i) => i.key));
               await saveHeld(held.filter((x) => x.key !== key));
-            }}>Resume</button>
+            }}>{tr("Resume")}</button>
           </div>
         ))}
       </section>

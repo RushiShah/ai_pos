@@ -16,5 +16,9 @@ def hit(key: str, limit: int, window_seconds: int = 900, code: str = "rate_limit
         raise AppError(429, code, "Too many attempts. Try again later.")
 
 
+def ping() -> None:
+    _redis.ping()
+
+
 def clear(key: str) -> None:
     _redis.delete(key)
