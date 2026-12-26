@@ -67,6 +67,13 @@ Outside services are simulated wherever no account or key exists. A batch is don
 | PRD | What |
 | --- | --- |
 | §4.2 | Dark theme for each of the three brand presets, chosen per device; printing stays light |
+| §16.2, §17 | Delivery app and online store or marketplace connectors: orders in, progress back, prices and stock out (simulated) |
+| §17 | Courier booking, label and tracking (simulated) |
+| §15 | Journal entries sent to accounting software, each once, with account mapping (simulated) |
+| §14 | Payroll service: hours, commission and tips out, gross payslips back (simulated; not statutory payroll) |
+
+The connectors were missed by the first check and added afterwards. CRM, marketing and ERP links (§25, listed only as
+potential) have no connector: CSV import and export and the API serve until a product is named.
 
 ## Not buildable here, even simulated
 

@@ -305,22 +305,33 @@ def performance(start: date, end: date, ctx: CurrentCtx, db: Db):
     return _money(db, ctx, service.performance(db, start, end, allowed))
 
 
+def payroll_rows(db: Session, tenant_id: UUID, start: date, end: date, allowed: set | None) -> list[dict]:
+    """What a payroll system needs per person."""
+    profiles = {e.user_id: e for e in db.scalars(select(Employee))}
+    rows = service.performance(db, start, end, allowed)
+    names = _names(db)
+    out = []
+    for r in sorted(rows, key=lambda r: names.get(r["user_id"]) or ""):
+        profile = profiles.get(r["user_id"])
+        hours = (Decimal(r["minutes"]) / 60).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        rate = profile and profile.hourly_rate
+        money = lambda value: payments.money(db, tenant_id, value)  # noqa: E731
+        out.append({"name": names.get(r["user_id"]), "pay_reference": profile.pay_reference if profile else "",
+                    "job_title": profile.job_title if profile else "", "hours": hours,
+                    "break_minutes": r["break_minutes"], "hourly_rate": "" if rate is None else money(rate),
+                    "base_pay": "" if rate is None else money(rate * hours), "commission": money(r["commission"]),
+                    "tips": money(r["tips"])})
+    return out
+
+
 @router.get("/payroll.csv")
 def payroll(start: date, end: date, ctx: CurrentCtx, db: Db):
     """Hours, commission and tips for a payroll system. No statutory pay is calculated."""
     allowed = _branches(db, ctx, "employees.edit")
     _period(start, end)
-    profiles = {e.user_id: e for e in db.scalars(select(Employee))}
-    rows = []
-    for r in _money(db, ctx, service.performance(db, start, end, allowed)):
-        profile = profiles.get(r["user_id"])
-        hours = (Decimal(r["minutes"]) / 60).quantize(Decimal("0.01"), ROUND_HALF_UP)
-        rate = profile and profile.hourly_rate
-        rows.append([r["name"], profile.pay_reference if profile else "", profile.job_title if profile else "",
-                     hours, r["break_minutes"], "" if rate is None else payments.money(db, ctx.tenant_id, rate),
-                     "" if rate is None else payments.money(db, ctx.tenant_id, rate * hours),
-                     r["commission"], r["tips"]])
+    columns = ["name", "pay_reference", "job_title", "hours", "break_minutes", "hourly_rate", "base_pay",
+               "commission", "tips"]
+    rows = [[r[c] for c in columns] for r in payroll_rows(db, ctx.tenant_id, start, end, allowed)]
     audit.record(db, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, action="payroll.export", entity_type="tenant",
                  entity_id=ctx.tenant_id, after={"start": str(start), "end": str(end)}, ip=ctx.ip)
-    return csv_response(f"payroll-{start}-{end}.csv", ["name", "pay_reference", "job_title", "hours", "break_minutes",
-                                                       "hourly_rate", "base_pay", "commission", "tips"], rows)
+    return csv_response(f"payroll-{start}-{end}.csv", columns, rows)

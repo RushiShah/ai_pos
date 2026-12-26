@@ -155,6 +155,11 @@ changes; **Staff** asks for a PIN again. Restricted and serial-numbered items ca
 
 **Consignment.** On a supplier, mark goods of theirs you hold; settle to raise an invoice for what sold.
 
+**Connections** (all simulated). A delivery app or online store sends in orders and is told how each one progresses;
+a store can be sent prices and stock; a courier books parcels and reports tracking; accounting software receives
+each journal entry once, under its own account names; a payroll service returns payslips (gross pay only, not a
+statutory calculation). Set any of them to **Not answering** to rehearse a failure and try again.
+
 **Own pages for customers and suppliers.** **Make a private link** on a wholesale customer or a supplier. The
 customer sees their prices, orders and statement; the supplier sees open purchase orders and can give a date.
 
@@ -262,6 +267,7 @@ On Windows, run web commands from a path with an upper-case drive letter (`D:\..
 | Government tax filing | India e-invoice and e-way bill, UK VAT return: made-up references, refused in production | Accredited provider per country |
 | Printers, cash drawer, label printer, RFID | Jobs that succeed or fail as you choose on **Devices** | Drivers or a local print agent |
 | Push notifications | Stored like email and SMS | Push service and device registration |
+| Delivery apps, online stores, couriers, accounting and payroll services | **Connections**: made-up orders, tracking and receipts; refused in production | A connector per chosen provider |
 | Virus scanning | Refuses programs and the industry test virus only | A real scanner |
 
 ## Before going live

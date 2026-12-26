@@ -30,6 +30,7 @@ const en = {
   "nav.notifications": "Notifications",
   "nav.assistant": "Assistant",
   "nav.integrations": "Integrations",
+  "nav.connections": "Connections",
   "nav.customers": "Customers",
   "nav.shifts": "Shifts",
   "nav.promotions": "Promotions",

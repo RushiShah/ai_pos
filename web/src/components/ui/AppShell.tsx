@@ -55,6 +55,7 @@ const NAV: [string, Key, string?, string?][] = [
   ["/approvals", "nav.approvals", "approvals.view"],
   ["/settings", "nav.settings", "settings.view"],
   ["/integrations", "nav.integrations", "settings.view"],
+  ["/connections", "nav.connections", "settings.edit"],
   ["/modules", "nav.modules", "modules.view"],
   ["/billing", "nav.billing", "tenant.view"],
   ["/audit", "nav.audit", "audit.view"],

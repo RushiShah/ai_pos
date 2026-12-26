@@ -287,6 +287,9 @@ def move(db: Session, tenant_id: UUID, actor_id: UUID, order: Order, status: str
     audit.record(db, tenant_id=tenant_id, actor_id=actor_id, action=f"order.{status}", entity_type="online_order",
                  entity_id=order.id, after={"reason": reason, "tracking": order.tracking})
     _announce(db, order, "order.status")
+    from app.connectors import service as connectors  # here, as connectors places and moves orders
+
+    connectors.order_moved(db, order, actor_id)
     if status in ("ready", "shipped"):
         _tell(db, order, f"order.{status}")
     db.flush()
