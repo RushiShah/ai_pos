@@ -48,6 +48,7 @@ test("expenses, accounts, journal, reports with drill-down and the dashboard", a
   await expect(page.getByRole("link", { name: "rent.txt" })).toBeVisible();
   await checkPage(page);
   await page.getByRole("button", { name: "Cash and bank" }).click();
+  await expect(page.getByText("Nothing here yet")).toHaveCount(2); // both lists in: the form stops moving
   await page.getByLabel("Account name").fill("Main bank");
   await page.getByLabel("Opening balance").fill("500");
   await page.getByRole("button", { name: "Add account" }).click();

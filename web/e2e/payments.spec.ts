@@ -111,9 +111,25 @@ test("split, terminal, gift card, balance and offline cash only", async ({ page,
   await page.getByRole("button", { name: "Pay (F9)" }).click();
   await dialog.getByLabel("Cash received").fill("400");
   await dialog.getByRole("button", { name: "Add payment" }).click();
+  // with the send held back, the till must never claim "all sent" alongside the new receipt
+  await expect(page.getByText("Online · all sent")).toBeVisible();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/v1/pos/sales", async (route) => { await held; await route.continue(); });
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      if (!document.body.textContent?.includes("Balance due")) return;
+      document.body.dataset.statusAtReceipt = document.querySelector("[role=status].badge")?.textContent ?? "";
+      seen.disconnect();
+    });
+    seen.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await dialog.getByRole("button", { name: "Leave 600.00 to pay later" }).click();
   await expect(receipt).toContainText("Balance due");
+  await expect(page.locator("body")).toHaveAttribute("data-status-at-receipt", "Online · 1 waiting to send");
+  release();
   await expect(page.getByText("Online · all sent")).toBeVisible();
+  await page.unroute("**/api/v1/pos/sales");
   await next();
   await page.getByRole("button", { name: "Unpaid sales" }).click();
   await page.getByRole("button", { name: /Take payment for/ }).click();

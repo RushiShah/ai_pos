@@ -64,7 +64,7 @@ function Devices({ register }: { register: any }) {
       {action.error && <Problem text={action.error} />}
       {job?.status === "failed" && <div className="row">
         <Problem text={job.error} />
-        <button type="button" onClick={() => run(`/hardware/jobs/${job.id}/retry`)}>Try again</button>
+        <button type="button" disabled={action.busy} onClick={() => run(`/hardware/jobs/${job.id}/retry`)}>Try again</button>
       </div>}
       {job?.status === "done" && <Notice text={`Done: ${job.content}`} />}
       <DataTable caption="Devices" rows={rows.data} error={rows.error} columns={[
@@ -73,13 +73,13 @@ function Devices({ register }: { register: any }) {
         { key: "status", header: "Status", render: (d: any) =>
           `${STATUS[d.status] ?? d.status}${d.last_error ? `: ${d.last_error}` : ""}` },
         { key: "actions", header: t("common.actions"), render: (d: any) => edit ? <span className="row">
-          <select aria-label={`How ${d.name} behaves`} value={d.simulate}
+          <select aria-label={`How ${d.name} behaves`} value={d.simulate} disabled={action.busy}
             onChange={(e) => run(`/hardware/devices/${d.id}`, "PATCH", { simulate: e.target.value })}>
             {BEHAVES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select>
-          <button type="button" className="secondary" aria-label={`Test ${d.name}`}
+          <button type="button" className="secondary" aria-label={`Test ${d.name}`} disabled={action.busy}
             onClick={() => run(`/hardware/devices/${d.id}/test`)}>Test</button>
-          <button type="button" className="secondary" aria-label={`Remove ${d.name}`}
+          <button type="button" className="secondary" aria-label={`Remove ${d.name}`} disabled={action.busy}
             onClick={() => run(`/hardware/devices/${d.id}`, "DELETE")}>Remove</button>
         </span> : null },
       ]} />

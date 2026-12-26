@@ -62,6 +62,12 @@ Outside services are simulated wherever no account or key exists. A batch is don
 | §28.3 | Object storage (S3-compatible) behind the existing storage interface |
 | §29.1 | Load test script |
 
+## Added afterwards (built)
+
+| PRD | What |
+| --- | --- |
+| §4.2 | Dark theme for each of the three brand presets, chosen per device; printing stays light |
+
 ## Not buildable here, even simulated
 
 These need people or real accounts and stay open:
@@ -76,5 +82,4 @@ These need people or real accounts and stay open:
 
 - Statutory payroll (§14 allows integrations instead; payroll export exists).
 - Native mobile app (§28.1: only "if required").
-- Dark theme (§4.2: a later enhancement).
 - Offline use of back-office module screens (§20 requires an offline till, which exists).

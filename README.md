@@ -5,7 +5,7 @@ Requirements: [requirements.md](requirements.md). Design: [docs/superpowers/spec
 A point of sale and business operations platform for any country and currency: a till that works offline, stock and
 purchasing, customers and loyalty, staff, finance and reports, industry modules, online orders, an API,
 subscriptions and an operator console. Outside services and devices are **simulated**; see
-[What is simulated](#what-is-simulated). [docs/PRD-GAPS.md](docs/PRD-GAPS.md) says what was checked against the
+[What is simulated](#what-is-simulated). Each screen can switch to a **Dark theme** from the top bar. [docs/PRD-GAPS.md](docs/PRD-GAPS.md) says what was checked against the
 requirements and what still needs people or real accounts.
 
 ## Run it (Windows PowerShell)

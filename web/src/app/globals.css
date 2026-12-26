@@ -2,7 +2,7 @@
 :root {
   --bg: #f7f9f7; --surface: #ffffff; --text: #202923; --text-secondary: #5e6a63; --border: #e3eae5;
   --input-border: #85918a; --primary: #176b45; --primary-strong: #125537; --primary-text: #ffffff;
-  --primary-soft: #e8f5ed; --link: #176b45; --success: #176b45; --warning: #8a5a0a; --danger: #b83232;
+  --primary-soft: #e8f5ed; --link: #176b45; --success: #176b45; --warning: #8a5a0a; --danger: #b83232; --danger-text: #ffffff;
   --radius: 10px; --gap: 16px; --shadow: 0 1px 2px rgb(32 41 35 / 8%), 0 4px 16px rgb(32 41 35 / 6%);
 }
 * { box-sizing: border-box; }
@@ -23,7 +23,7 @@ button:hover:not(:disabled) { background: var(--primary-strong); }
 button:disabled { opacity: .5; cursor: default; }
 button.secondary, .pager button { background: var(--surface); color: var(--text); border-color: var(--input-border); }
 button.secondary:hover:not(:disabled), .pager button:hover:not(:disabled) { background: var(--primary-soft); }
-button.danger { background: var(--danger); color: #fff; }
+button.danger { background: var(--danger); color: var(--danger-text); }
 button.sort { background: none; color: inherit; padding: 0; min-height: 32px; }
 button.sort:hover:not(:disabled) { background: none; text-decoration: underline; }
 input, select { width: 100%; padding: 0 12px; background: var(--surface); color: var(--text);
@@ -119,6 +119,11 @@ button.tile { display: flex; flex-direction: column; justify-content: space-betw
 @media print {
   .no-print, .shell > nav, .topbar, .badge { display: none !important; }
   .receipt { border: 0; box-shadow: none; padding: 0; }
+  /* paper is white whatever the screen shows; !important beats the theme's inline values */
+  :root { color-scheme: light !important; --bg: #fff !important; --surface: #fff !important;
+    --text: #202923 !important; --text-secondary: #5e6a63 !important; --border: #e3eae5 !important;
+    --primary-soft: #e8f5ed !important; --link: #176b45 !important; --success: #176b45 !important;
+    --warning: #8a5a0a !important; --danger: #b83232 !important; }
 }
 
 /* shelf labels: scanners need black on white whatever the theme */

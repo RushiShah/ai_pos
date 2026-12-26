@@ -236,10 +236,10 @@ export function Sell({ data, device, cashier, stopped, online: connected, shiftI
     });
     await store.holds.drop(tender.payments.map((p) => p.authorisation_id));
     const cash = sum(tender.payments.filter((p) => p.method === "cash").map((p) => p.amount), places);
+    await onSold(); // counts the queue first, so the receipt never appears beside a stale "all sent"
     setReceipt({ ...sale.body, change: difference(tender.tendered, cash, places), lineTotals: sold.totals.lines,
       deposit, balance, methods });
     reset();
-    await onSold();
   };
 
   const cancel = async (reason: string) => {

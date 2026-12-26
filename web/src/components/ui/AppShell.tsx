@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, setCsrf } from "@/lib/api";
 import { t, type Key } from "@/lib/i18n";
-import { applyTheme } from "@/lib/theme";
+import { appearance, applyTheme, setAppearance, type Appearance } from "@/lib/theme";
 import { Loading, Problem } from "./States";
 import { LanguagePicker } from "../Language";
 
@@ -148,6 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="topbar">
             <span>{session.user.name}</span>
             <LanguagePicker />
+            <DarkToggle />
             <button type="button" className="secondary" onClick={signOut}>{t("nav.signOut")}</button>
           </div>
           {announcement && <p className="notice">{announcement}</p>}
@@ -155,5 +156,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
     </SessionContext.Provider>
+  );
+}
+
+/** Only shown once signed in, after the first render, so reading the device's choice is safe. */
+function DarkToggle() {
+  const [mode, setMode] = useState<Appearance>(appearance);
+  const dark = mode === "dark";
+  return (
+    <button type="button" className="secondary" aria-pressed={dark} onClick={() => {
+      setAppearance(dark ? "light" : "dark");
+      setMode(dark ? "light" : "dark");
+    }}>{t("nav.dark")}</button>
   );
 }

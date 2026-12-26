@@ -43,7 +43,7 @@ export default function Till() {
   const [opening, setOpening] = useState(false);
   // not remembered: after a reload the till is locked and a member of staff chooses again
   const [kiosk, setKiosk] = useState(false);
-  const running = useRef(false);
+  const running = useRef<Promise<void> | null>(null);
   const again = useRef(false); // "Sync now" was pressed while a sync was under way
   const failures = useRef(0);
   const nextTry = useRef(0);
@@ -58,14 +58,9 @@ export default function Till() {
   }, []);
 
   /** Send waiting sales and refresh the cached data. Waits longer after each failure unless forced. */
-  const sync = useCallback(async (force = false) => {
+  const pass = useCallback(async (force: boolean) => {
     const device = await store.get<Device>("device");
-    if (running.current) {
-      again.current ||= force;
-      return;
-    }
     if (!device || (!force && Date.now() < nextTry.current)) return;
-    running.current = true;
     try {
       let contacted = false; // only a real reply from the server counts as being online
       let ok = await syncQueue(store.queue, async (body, kind) => {
@@ -108,14 +103,27 @@ export default function Till() {
       nextTry.current = ok ? 0 : Date.now() + Math.min(5000 * 2 ** failures.current, 300_000);
       setOnline(ok);
     } finally {
-      running.current = false;
       await count();
-      if (again.current) {
-        again.current = false;
-        void sync(true);
-      }
     }
   }, [count]);
+
+  /** One pass at a time. Whoever asks can wait for it, and a forced request made meanwhile gets a pass of its own,
+   *  so `await sync(true)` means the server has had everything queued before the call. */
+  const sync = useCallback((force = false): Promise<void> => {
+    if (running.current) {
+      again.current ||= force;
+    } else {
+      running.current = (async () => {
+        let forced = force;
+        do {
+          again.current = false;
+          await pass(forced);
+          forced = true;
+        } while (again.current);
+      })().finally(() => { running.current = null; });
+    }
+    return running.current;
+  }, [pass]);
 
   useEffect(() => {
     void (async () => {

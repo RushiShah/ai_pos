@@ -61,6 +61,7 @@ const en = {
   "nav.audit": "Audit log",
   "nav.security": "My security",
   "nav.signOut": "Sign out",
+  "nav.dark": "Dark theme",
   "nav.menu": "Menu",
   "nav.skip": "Skip to content",
   "auth.signIn": "Sign in",

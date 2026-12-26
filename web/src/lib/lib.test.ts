@@ -2,7 +2,7 @@
 import { api, ApiError, setCsrf } from "./api";
 import { contrastRatio } from "./contrast";
 import { t } from "./i18n";
-import { textPairs, themes, variables } from "./theme";
+import { appearance, applyTheme, darkThemes, setAppearance, textPairs, themes, variables } from "./theme";
 
 describe("themes", () => {
   it.each(Object.keys(themes))("%s keeps every text pair at 4.5:1", (name) => {
@@ -14,6 +14,25 @@ describe("themes", () => {
   it("uses a tenant accent only when white text stays readable", () => {
     expect(variables("fresh", "#1D4ED8")["--primary"]).toBe("#1D4ED8");
     expect(variables("fresh", "#F28C28")["--primary"]).toBe(themes.fresh.primary);
+  });
+
+  it.each(Object.keys(darkThemes))("dark %s keeps every text pair at 4.5:1", (name) => {
+    for (const [fg, bg, label] of textPairs(darkThemes[name as keyof typeof darkThemes])) {
+      expect(contrastRatio(fg, bg), label).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("is light until this device chooses dark, and remembers the choice", () => {
+    applyTheme("fresh");
+    expect(appearance()).toBe("light");
+    expect(document.documentElement.style.getPropertyValue("--surface")).toBe(themes.fresh.surface);
+    setAppearance("dark");
+    expect(document.documentElement.style.getPropertyValue("--surface")).toBe(darkThemes.fresh.surface);
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+    applyTheme("orange"); // another screen loading keeps the choice
+    expect(document.documentElement.style.getPropertyValue("--surface")).toBe(darkThemes.orange.surface);
+    setAppearance("light");
+    expect(document.documentElement.style.getPropertyValue("--surface")).toBe(themes.orange.surface);
   });
 });
 
